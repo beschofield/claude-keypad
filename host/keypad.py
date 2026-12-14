@@ -21,11 +21,11 @@ def find_port():
     port = os.environ.get("KEYPAD_PORT")
     if port:
         return port
-    # Mac: /dev/cu.usbmodem*. Linux: a stable by-id name if there is one,
-    # else /dev/ttyACM* (your user needs to be in the `dialout` group).
+    # Mac: /dev/cu.usbmodem*. Linux: the Pico's by-id name (it identifies as
+    # MicroPython), so other USB serial devices are left alone. Your user
+    # needs to be in the `dialout` group.
     ports = (sorted(glob.glob("/dev/cu.usbmodem*"))
-             or sorted(glob.glob("/dev/serial/by-id/*MicroPython*"))
-             or sorted(glob.glob("/dev/ttyACM*")))
+             or sorted(glob.glob("/dev/serial/by-id/*MicroPython*")))
     if not ports:
         raise SystemExit("Keypad not found: is it plugged in?")
     return ports[0]

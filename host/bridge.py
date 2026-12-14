@@ -153,10 +153,26 @@ class Bridge:
 
     def _connect(self):
         try:
-            self.link = Link()
+            link = Link()
         except (OSError, SystemExit):
             self.link = None
             return
+        # Make sure it really is the keypad before using it: a running
+        # service shouldn't send commands to some other USB serial device.
+        try:
+            link.send("HELLO")
+            ok = any(l.startswith("HELLO claude-keypad") for l in link.read_lines(1.5))
+        except OSError:
+            ok = False
+        if not ok:
+            if getattr(self, "_not_keypad", None) != link.port:
+                log("%s didn't answer as the keypad; ignoring it" % link.port)
+                self._not_keypad = link.port
+            link.close()
+            self.link = None
+            return
+        self._not_keypad = None
+        self.link = link
         log("keypad connected on", self.link.port)
         self.send("HELLO")
         self.push_all()

@@ -38,6 +38,7 @@ On Linux, your user needs to be in the `dialout` group to use the keypad's seria
 | `install.py` | Adds/removes the hooks. `--dry-run` first; makes a dated backup; `--uninstall` to remove; `--settings FILE` to target one project. |
 | `ghostty.py` | Mac only. Finds the Mac tab behind an SSH session (`lsof`) and brings a Ghostty terminal to the front by its tty. Only lists tty/pid and calls `focus`: never types into a terminal or reads titles. |
 | `check.py` | Quick checks for a new machine (Mac or Linux), run in a plain tab: Ghostty focus, SSH-session-to-Mac-tab lookup, serial port. Prints a report to paste back. |
+| `autostart.py` | Starts the bridge at login: a LaunchAgent on the Mac, a systemd user service on Linux. `install --dry-run`, `install`, `status`, `log`, `uninstall`. |
 | `simulate.py` | Fake Claude sessions for testing without Claude. |
 | `keypad.py` | Talk to the keypad directly: `listen`, `send "S 3 need"`, `states`. |
 
@@ -65,3 +66,16 @@ python3 host/install.py
 ```
 
 Running sessions may need restarting to pick up new hooks.
+
+## Start the bridge at login
+
+On each machine where the keypad might be plugged in:
+
+```
+python3 host/autostart.py install --dry-run   # see what it sets up
+python3 host/autostart.py install
+python3 host/autostart.py status
+python3 host/autostart.py log
+```
+
+Stop a bridge you started by hand first: only one bridge can use the keypad. The bridge only uses a device that answers as the keypad, and only listens for hooks while the keypad is plugged in, so it's safe to leave running on both machines. On the Mac, the first key press after this asks again for permission to control Ghostty, because the request now comes from Python rather than Ghostty.
