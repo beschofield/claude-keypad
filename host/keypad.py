@@ -67,8 +67,29 @@ class Link:
                     out.append(line)
         return out
 
+    def read_available(self):
+        """Return whatever complete lines are waiting, without blocking.
+        Raises OSError if the keypad has been unplugged."""
+        try:
+            chunk = os.read(self.fd, 4096)
+        except BlockingIOError:
+            return []
+        if not chunk:
+            raise OSError("keypad disconnected")
+        self._buf += chunk
+        out = []
+        while b"\n" in self._buf:
+            raw, self._buf = self._buf.split(b"\n", 1)
+            line = raw.decode(errors="replace").strip()
+            if line:
+                out.append(line)
+        return out
+
     def close(self):
-        os.close(self.fd)
+        try:
+            os.close(self.fd)
+        except OSError:
+            pass
 
 
 def describe(line):

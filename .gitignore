@@ -7,3 +7,5 @@ build/
 *.uf2
 .env
 firmware/.uf2/
+.claude/settings.local.json
+*.keypad-backup-*
