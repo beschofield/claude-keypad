@@ -2,7 +2,13 @@
 
 Everything here uses only the Python that's already installed. Nothing to `pip install`.
 
-The same files run on the Mac and on the Linux desktop. The bridge runs on whichever machine the keypad is plugged into; hooks on both machines send events to `127.0.0.1:47823`. When the keypad is on the Mac, the bridge keeps an SSH tunnel to each host in `TUNNELS` (in `bridge_config.py`) so Linux sessions' hooks reach it. See "Two machines" in [../firmware/PLAN.md](../firmware/PLAN.md).
+The same files run on the Mac and on the Linux desktop. The bridge runs on whichever machine the keypad is plugged into; hooks on both machines send events to `127.0.0.1:47823`. When the keypad is on the Mac, the bridge keeps an SSH tunnel to each host listed in `~/.claude-keypad/config.json` (kept out of the repo, so host names and usernames stay private), so Linux sessions' hooks reach it:
+
+```
+{"tunnels": ["me@server"]}
+```
+
+The tunnel can't type a password, so that host must accept your SSH key. Run the bridge with `--no-tunnels` to never open them. See "Two machines" in [../firmware/PLAN.md](../firmware/PLAN.md).
 
 On Linux, your user needs to be in the `dialout` group to use the keypad's serial port.
 

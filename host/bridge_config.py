@@ -1,6 +1,7 @@
 # Settings for the Mac side: EDIT THIS FILE to change which Claude Code
 # event lights which state. State names must exist in firmware/states.py.
 
+import json
 import os
 
 # Which state a key shows after each Claude Code hook event.
@@ -32,15 +33,28 @@ KEY_ORDER = list(range(16))
 # The bridge that has the keypad listens on it.
 PORT = 47823
 
-# Mac only: SSH hosts whose Claude sessions should reach this keypad.
-# While the keypad is plugged into the Mac, the bridge keeps one background
-# `ssh -N -R` tunnel open to each, so their hooks arrive here. Use the same
-# name you type after `ssh` (an alias from ~/.ssh/config works).
-TUNNELS = []          # e.g. ["puget"]
-
-# Status file, private to your user account.
+# Private, per-machine files (not in the repo).
 HOME = os.path.expanduser("~/.claude-keypad")
 STATUS = os.path.join(HOME, "status.json")
+LOCAL_CONFIG = os.path.join(HOME, "config.json")
+
+
+def _local(key, default):
+    try:
+        with open(LOCAL_CONFIG) as f:
+            return json.load(f).get(key, default)
+    except (OSError, ValueError):
+        return default
+
+
+# Mac only: SSH hosts whose Claude sessions should reach this keypad.
+# While the keypad is plugged into the Mac, the bridge keeps one background
+# `ssh -N -R` tunnel open to each, so their hooks arrive here. Use exactly
+# what you type after `ssh` (e.g. "me@server" or an alias from ~/.ssh/config).
+#
+# Set in ~/.claude-keypad/config.json, NOT here, so host names and usernames
+# never end up in the repo:   {"tunnels": ["me@server"]}
+TUNNELS = _local("tunnels", [])
 
 PING_EVERY = 3        # seconds between heartbeats to the keypad
 ALIVE_EVERY = 15      # seconds between checks that each session's Claude still runs

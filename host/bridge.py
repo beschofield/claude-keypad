@@ -11,8 +11,9 @@
   * Key presses come back here. On the Mac a press brings that session's
     Ghostty tab to the front, including tabs SSH'd into Linux.
 
-    python3 host/bridge.py            run (Ctrl-C to stop)
-    python3 host/bridge.py status     show which session is on which key
+    python3 host/bridge.py                run (Ctrl-C to stop)
+    python3 host/bridge.py --no-tunnels   run, but never open SSH tunnels
+    python3 host/bridge.py status         show which session is on which key
 """
 
 import json
@@ -105,12 +106,14 @@ class Tunnel:
 
 
 class Bridge:
-    def __init__(self):
+    def __init__(self, tunnels=True):
         self.sessions = {}                 # session id -> Session
         self.by_key = [None] * NUM_KEYS    # key -> Session
         self.link = None
         self.listener = None
-        self.tunnels = [Tunnel(h) for h in cfg.TUNNELS] if IS_MAC else []
+        self.tunnels = [Tunnel(h) for h in cfg.TUNNELS] if IS_MAC and tunnels else []
+        if IS_MAC and cfg.TUNNELS and not tunnels:
+            log("--no-tunnels: not opening SSH tunnels to %d host(s)" % len(cfg.TUNNELS))
         self._next_try = 0
         self._next_ping = 0
         self._next_alive = 0
@@ -384,7 +387,7 @@ def main(argv):
     if len(argv) > 1 and argv[1] == "status":
         show_status()
         return 0
-    b = Bridge()
+    b = Bridge(tunnels="--no-tunnels" not in argv)
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
     try:
         b.run()
