@@ -137,7 +137,7 @@ Tasks:
 2. ✅ **States and animations:** all six states, test them with a local script.
 3. ✅ **Serial protocol:** `S`/`B`/`PING` in, `P`/`L` out. Drive it by hand from a terminal.
 4. ✅ **Claude Code host bridge:** Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) tell a small host program which session changed. It gives each session a key and sends `S <key> <state>`. Hooks live in `~/.claude/settings.json`, so they apply to any Claude Code account signed in on this Mac, the work one included.
-5. **Jump to a Claude Code session in Ghostty:** `P <key>` brings that session's Ghostty tab to the front. See "Jumping to a session" below.
+5. 🔶 **Jump to a Claude Code session in Ghostty:** built (`host/ghostty.py`); `P <key>` brings that session's Ghostty tab to the front. Needs its first real run: `python3 host/check.py` in a plain Ghostty tab on the work setup. See "Jumping to a session" below.
 6. **Wi-Fi transport** (phase 2).
 7. **T3 Code** (later): add a second host adapter for T3 Code. Firmware and protocol stay the same.
 
@@ -157,7 +157,7 @@ How it fits together:
    ```
    It falls back to matching `working directory` if the tty isn't found.
 
-macOS asks once to let the bridge control Ghostty (Privacy & Security → Automation). Still to confirm: the exact format of Ghostty's `tty` value (with or without `/dev/`).
+macOS asks once to let the bridge control Ghostty (Privacy & Security → Automation). The focus script matches the tty with or without `/dev/`, so either format works; `check.py` reports which one Ghostty uses. Sessions that aren't in a terminal (e.g. the desktop app) are skipped. If no terminal has the tty, it falls back to the one Ghostty terminal in the session's folder, and does nothing if there are several.
 
 ## Testing on the work setup
 
@@ -171,8 +171,8 @@ All planning and building happens here (personal). The work setup is only for sh
 
 **Test steps, each one separate and quick:**
 
-1. **Keypad only** (no Claude involved): plug in the Pico, run `host/check.sh` in an ordinary shell tab. It lights the keys, asks for a couple of key presses, and prints a short report to paste back here.
-2. **Ghostty check** (no Claude involved): `host/check.sh --ghostty` lists only each Ghostty terminal's tty and pid, not titles or contents, and focuses a tab you pick. This is when macOS asks for permission to control Ghostty, and it asks on behalf of the terminal app running the script, not the Claude app.
+1. **Keypad only** (no Claude involved): plug in the Pico and run `python3 host/keypad.py states` in an ordinary shell tab. Every key lights in a state and presses are printed.
+2. **Ghostty check** (no Claude involved): `python3 host/check.py` lists only each Ghostty terminal's tty and pid, not titles or contents, and brings its own tab back to the front once. This is when macOS asks for permission to control Ghostty, and it asks on behalf of the terminal app running the script, not the Claude app.
 3. **Hooks:** `python3 host/install.py`, use Claude Code normally for a few minutes, check the keys follow along, then `python3 host/install.py --uninstall` if anything is off. The report gets pasted back here.
 
 Optional: if a fully separate personal Claude Code is ever wanted on the same machine, `CLAUDE_CONFIG_DIR=~/.claude-personal claude` gives one with its own login and settings, without touching the work login. Not needed for the steps above.

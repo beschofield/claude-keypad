@@ -21,6 +21,10 @@ ACK_STATES = {"done": "idle", "err": "idle"}
 # Long press = dismiss without jumping. This one also clears "need".
 LONG_PRESS_STATES = {"done": "idle", "need": "idle", "err": "idle"}
 
+# What a key press does: "ghostty" brings that session's Ghostty tab to the
+# front; None only logs it. (A T3 Code option can be added here later.)
+JUMP = "ghostty"
+
 # Keys handed out to new sessions, in this order (0 = top-left).
 KEY_ORDER = list(range(16))
 

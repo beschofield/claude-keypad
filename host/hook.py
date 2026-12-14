@@ -32,18 +32,26 @@ def _claude_process(start_pid):
         parts = line.split(None, 3)
         if len(parts) == 4 and parts[0].isdigit() and parts[1].isdigit():
             procs[int(parts[0])] = (int(parts[1]), parts[2], parts[3])
-    pid, fallback = start_pid, (None, None)
+    pid, tty_seen = start_pid, None
     for _ in range(6):
         if pid not in procs:
             break
         ppid, tty, comm = procs[pid]
         has_tty = tty not in ("??", "-", "")
-        if "claude" in os.path.basename(comm).lower():
+        if _is_claude(comm):
             return pid, ("/dev/" + tty if has_tty else None)
-        if has_tty and fallback == (None, None):
-            fallback = (pid, "/dev/" + tty)
+        if has_tty and not tty_seen:
+            tty_seen = "/dev/" + tty
         pid = ppid
-    return fallback
+    # Couldn't tell which process is Claude: keep the terminal, but no pid,
+    # so the bridge never frees the key just because a helper process exited.
+    return None, tty_seen
+
+
+def _is_claude(comm):
+    c = comm.lower()
+    return (os.path.basename(c) == "claude" or "/claude/versions/" in c
+            or "/claude-code/" in c)
 
 
 def main():

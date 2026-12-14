@@ -8,6 +8,8 @@ Everything here uses only the Python that's already installed. Nothing to `pip i
 | `bridge_config.py` | **Edit this** to change which Claude Code event sets which state. |
 | `hook.py` | What Claude Code runs on each event. Silent, always exits 0, under 80 ms, does nothing if the bridge isn't running. |
 | `install.py` | Adds/removes the hooks. `--dry-run` first; makes a dated backup; `--uninstall` to remove; `--settings FILE` to target one project. |
+| `ghostty.py` | Brings a Ghostty terminal to the front by its tty. Only lists tty/pid and calls `focus`: never types into a terminal or reads titles. |
+| `check.py` | Quick Ghostty check for a new Mac: run it in a plain Ghostty tab and paste the report back. |
 | `simulate.py` | Fake Claude sessions for testing without Claude. |
 | `keypad.py` | Talk to the keypad directly: `listen`, `send "S 3 need"`, `states`. |
 

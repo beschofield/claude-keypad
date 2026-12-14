@@ -5,8 +5,8 @@
     and sets that key's state (see bridge_config.py).
   * It keeps the keypad connected: heartbeats, and replays every key after
     the keypad is unplugged or restarted.
-  * Key presses come back here. Milestone 5 makes a press bring that
-    session's Ghostty tab forward; for now it logs which session it was.
+  * Key presses come back here: a press brings that session's Ghostty tab
+    to the front (see ghostty.py and JUMP in bridge_config.py).
 
     python3 host/bridge.py            run (Ctrl-C to stop)
     python3 host/bridge.py status     show which session is on which key
@@ -18,10 +18,12 @@ import select
 import signal
 import socket
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bridge_config as cfg          # noqa: E402
+import ghostty                       # noqa: E402
 from keypad import Link              # noqa: E402
 
 NUM_KEYS = 16
@@ -113,8 +115,7 @@ class Bridge:
             log("key %X pressed: no session" % key)
             return
         if kind == "P":
-            log("key %X -> jump to %s, tty %s (jumping comes in milestone 5)"
-                % (key, s.label, s.tty or "unknown"))
+            self.jump(key, s)
             new = cfg.ACK_STATES.get(s.state)
         else:
             log("key %X long press -> dismiss %s" % (key, s.label))
@@ -123,6 +124,20 @@ class Bridge:
             s.state = new
             self.push(key)
             self.save_status()
+
+    def jump(self, key, s):
+        if cfg.JUMP != "ghostty":
+            log("key %X pressed: %s" % (key, s.label))
+            return
+        if not s.tty:
+            log("key %X pressed: %s isn't running in a terminal, nothing to bring up"
+                % (key, s.label))
+            return
+
+        def work():   # osascript can take a moment; keep the main loop free
+            ok, what = ghostty.focus(s.tty, s.cwd)
+            log("key %X -> %s: %s" % (key, s.label, what))
+        threading.Thread(target=work, daemon=True).start()
 
     # ---- sessions ----------------------------------------------------------
     def on_event(self, msg):
