@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""The keypad bridge: runs on the Mac, between Claude Code and the keypad.
+"""The keypad bridge: runs on whichever machine the keypad is plugged into
+(the Mac or the Linux desktop), between Claude Code and the keypad.
 
-  * Hooks (hook.py) send it events; it gives each Claude session a key
-    and sets that key's state (see bridge_config.py).
-  * It keeps the keypad connected: heartbeats, and replays every key after
-    the keypad is unplugged or restarted.
-  * Key presses come back here: a press brings that session's Ghostty tab
-    to the front (see ghostty.py and JUMP in bridge_config.py).
+  * While it has the keypad, it listens on 127.0.0.1:PORT for hook events and
+    gives each Claude session a key (see bridge_config.py). On the Mac it also
+    keeps SSH tunnels open (TUNNELS) so Linux sessions' hooks arrive here.
+  * It keeps the keypad connected: heartbeats, and replays every key after the
+    keypad restarts. Unplug it and the bridge lets go of the port and tunnels,
+    so the other machine's bridge can take over.
+  * Key presses come back here. On the Mac a press brings that session's
+    Ghostty tab to the front, including tabs SSH'd into Linux.
 
     python3 host/bridge.py            run (Ctrl-C to stop)
     python3 host/bridge.py status     show which session is on which key
@@ -17,6 +20,7 @@ import os
 import select
 import signal
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -27,6 +31,8 @@ import ghostty                       # noqa: E402
 from keypad import Link              # noqa: E402
 
 NUM_KEYS = 16
+IS_MAC = sys.platform == "darwin"
+HOSTNAME = socket.gethostname()
 
 
 def log(*args):
@@ -41,15 +47,61 @@ class Session:
         self.cwd = None
         self.tty = None
         self.pid = None
+        self.host = None
+        self.ssh = None
+
+    @property
+    def local(self):
+        return not self.host or self.host == HOSTNAME
 
     @property
     def label(self):
         name = os.path.basename(self.cwd.rstrip("/")) if self.cwd else "?"
-        return "%s (%s)" % (name, self.id[:8])
+        where = "" if self.local else " on %s" % self.host
+        return "%s%s (%s)" % (name, where, self.id[:8])
 
     def as_dict(self):
         return {"key": self.key, "key_label": "%X" % self.key, "state": self.state,
-                "session": self.id, "cwd": self.cwd, "tty": self.tty, "pid": self.pid}
+                "session": self.id, "host": self.host, "cwd": self.cwd,
+                "tty": self.tty, "pid": self.pid, "ssh": self.ssh}
+
+
+class Tunnel:
+    """One background `ssh -N -R` so a remote machine's hooks reach us."""
+
+    def __init__(self, host):
+        self.host = host
+        self.proc = None
+        self.next_try = 0
+
+    def cmd(self):
+        fwd = "127.0.0.1:%d:127.0.0.1:%d" % (cfg.PORT, cfg.PORT)
+        return ["ssh", "-N", "-T", "-R", fwd,
+                "-o", "ExitOnForwardFailure=yes", "-o", "BatchMode=yes",
+                "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+                "-o", "ControlMaster=no", "-o", "ControlPath=none", self.host]
+
+    def tick(self, now):
+        if self.proc and self.proc.poll() is not None:
+            err = (self.proc.stderr.read() or b"").decode(errors="replace").strip()
+            log("tunnel to %s dropped%s" % (self.host, ": " + err.splitlines()[-1] if err else ""))
+            self.proc = None
+            self.next_try = now + cfg.TUNNEL_RETRY
+        if not self.proc and now >= self.next_try:
+            self.proc = subprocess.Popen(self.cmd(), stdin=subprocess.DEVNULL,
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            log("tunnel to %s started" % self.host)
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(3)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+            log("tunnel to %s closed" % self.host)
+        self.proc = None
+        self.next_try = 0
 
 
 class Bridge:
@@ -57,15 +109,12 @@ class Bridge:
         self.sessions = {}                 # session id -> Session
         self.by_key = [None] * NUM_KEYS    # key -> Session
         self.link = None
+        self.listener = None
+        self.tunnels = [Tunnel(h) for h in cfg.TUNNELS] if IS_MAC else []
         self._next_try = 0
         self._next_ping = 0
         self._next_alive = 0
         os.makedirs(cfg.HOME, mode=0o700, exist_ok=True)
-        if os.path.exists(cfg.SOCKET):
-            os.unlink(cfg.SOCKET)
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-        self.sock.bind(cfg.SOCKET)
-        os.chmod(cfg.SOCKET, 0o600)
 
     # ---- keypad ------------------------------------------------------------
     def send(self, line):
@@ -93,12 +142,19 @@ class Bridge:
         log("keypad connected on", self.link.port)
         self.send("HELLO")
         self.push_all()
+        self._listen()
 
     def _lost(self):
         if self.link:
-            log("keypad disconnected")
+            log("keypad disconnected: releasing port and tunnels, clearing sessions")
             self.link.close()
         self.link = None
+        self._unlisten()
+        for t in self.tunnels:
+            t.stop()
+        self.sessions.clear()
+        self.by_key = [None] * NUM_KEYS
+        self.save_status()
 
     def on_keypad_line(self, line):
         parts = line.split()
@@ -129,17 +185,68 @@ class Bridge:
         if cfg.JUMP != "ghostty":
             log("key %X pressed: %s" % (key, s.label))
             return
-        if not s.tty:
-            log("key %X pressed: %s isn't running in a terminal, nothing to bring up"
+        if not IS_MAC:
+            log("key %X pressed: %s (Ghostty on Linux can't bring a tab forward yet)"
                 % (key, s.label))
             return
 
-        def work():   # osascript can take a moment; keep the main loop free
-            ok, what = ghostty.focus(s.tty, s.cwd)
-            log("key %X -> %s: %s" % (key, s.label, what))
+        def work():   # lsof / osascript can take a moment; keep the main loop free
+            if s.local:
+                tty, how = s.tty, "local terminal"
+            else:
+                tty, how = ghostty.tty_for_ssh(s.ssh)
+            if not tty:
+                log("key %X -> %s: no Ghostty tab found (%s)" % (key, s.label, how))
+                return
+            ok, what = ghostty.focus(tty, s.cwd if s.local else None)
+            log("key %X -> %s: %s (%s, %s)" % (key, s.label, what, how, tty))
         threading.Thread(target=work, daemon=True).start()
 
-    # ---- sessions ----------------------------------------------------------
+    # ---- hook events -------------------------------------------------------
+    def _listen(self):
+        if self.listener:
+            return
+        try:
+            srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            srv.bind(("127.0.0.1", cfg.PORT))
+            srv.listen(32)
+            srv.setblocking(False)
+        except OSError as e:
+            log("can't listen on port %d: %s (retrying)" % (cfg.PORT, e))
+            return
+        self.listener = srv
+        log("listening for hooks on 127.0.0.1:%d" % cfg.PORT)
+
+    def _unlisten(self):
+        if self.listener:
+            self.listener.close()
+            self.listener = None
+            log("stopped listening for hooks")
+
+    def _accept(self):
+        try:
+            conn, _ = self.listener.accept()
+        except (BlockingIOError, OSError):
+            return
+        conn.settimeout(0.5)
+        data = b""
+        try:
+            while len(data) < 65536:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+        except OSError:
+            pass
+        finally:
+            conn.close()
+        for line in data.splitlines():
+            try:
+                self.on_event(json.loads(line))
+            except ValueError:
+                pass
+
     def on_event(self, msg):
         sid, event = msg.get("session"), msg.get("event")
         if not sid or event not in cfg.EVENT_STATES:
@@ -154,9 +261,9 @@ class Bridge:
             s = self.add(sid)
             if not s:
                 return
-        s.cwd = msg.get("cwd") or s.cwd
-        s.tty = msg.get("tty") or s.tty
-        s.pid = msg.get("pid") or s.pid
+        for field in ("cwd", "tty", "pid", "host", "ssh"):
+            if msg.get(field):
+                setattr(s, field, msg[field])
         if s.state != state:
             log("key %X %s: %s -> %s (%s)" % (s.key, s.label, s.state, state, event))
             s.state = state
@@ -181,8 +288,9 @@ class Bridge:
         self.save_status()
 
     def check_alive(self):
+        # Only sessions on this machine: a remote pid means nothing here.
         for s in list(self.sessions.values()):
-            if s.pid:
+            if s.local and s.pid:
                 try:
                     os.kill(s.pid, 0)
                 except ProcessLookupError:
@@ -192,7 +300,11 @@ class Bridge:
 
     def save_status(self):
         data = {"updated": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "machine": HOSTNAME,
                 "keypad": self.link.port if self.link else None,
+                "listening": bool(self.listener),
+                "tunnels": {t.host: bool(t.proc and t.proc.poll() is None)
+                            for t in self.tunnels},
                 "keys": [s.as_dict() for s in sorted(self.sessions.values(),
                                                      key=lambda s: s.key)]}
         tmp = cfg.STATUS + ".tmp"
@@ -202,7 +314,7 @@ class Bridge:
 
     # ---- main loop ---------------------------------------------------------
     def run(self):
-        log("bridge listening on", cfg.SOCKET)
+        log("bridge started on %s; waiting for the keypad" % HOSTNAME)
         self.save_status()
         while True:
             now = time.monotonic()
@@ -211,21 +323,23 @@ class Bridge:
                 self._next_try = now + cfg.RECONNECT_EVERY
                 if self.link:
                     self.save_status()
-            if self.link and now >= self._next_ping:
-                self.send("PING")
-                self._next_ping = now + cfg.PING_EVERY
+            if self.link:
+                if not self.listener:
+                    self._listen()
+                for t in self.tunnels:
+                    t.tick(now)
+                if now >= self._next_ping:
+                    self.send("PING")
+                    self._next_ping = now + cfg.PING_EVERY
             if now >= self._next_alive:
                 self.check_alive()
                 self._next_alive = now + cfg.ALIVE_EVERY
 
-            fds = [self.sock] + ([self.link.fd] if self.link else [])
+            fds = ([self.listener] if self.listener else []) + \
+                  ([self.link.fd] if self.link else [])
             ready, _, _ = select.select(fds, [], [], 0.5)
-            if self.sock in ready:
-                data = self.sock.recv(65536)
-                try:
-                    self.on_event(json.loads(data))
-                except ValueError:
-                    pass
+            if self.listener and self.listener in ready:
+                self._accept()
             if self.link and self.link.fd in ready:
                 try:
                     lines = self.link.read_available()
@@ -240,9 +354,9 @@ class Bridge:
         if self.link:
             self.send("S * off")
             self.link.close()
-        self.sock.close()
-        if os.path.exists(cfg.SOCKET):
-            os.unlink(cfg.SOCKET)
+        self._unlisten()
+        for t in self.tunnels:
+            t.stop()
 
 
 def show_status():
@@ -252,12 +366,18 @@ def show_status():
     except FileNotFoundError:
         print("No status yet: is the bridge running?")
         return
-    print("updated %s, keypad: %s" % (data["updated"], data["keypad"] or "not connected"))
+    print("updated %s on %s, keypad: %s, listening: %s" % (
+        data["updated"], data.get("machine", "?"), data["keypad"] or "not connected",
+        "yes" if data.get("listening") else "no"))
+    for host, up in (data.get("tunnels") or {}).items():
+        print("  tunnel to %s: %s" % (host, "up" if up else "down"))
     if not data["keys"]:
-        print("no sessions")
+        print("  no sessions")
     for k in data["keys"]:
-        print("  key %s  %-5s %s  %s" % (k["key_label"], k["state"],
-                                         k["cwd"] or "?", k["tty"] or ""))
+        where = "" if not k.get("host") or k["host"] == data.get("machine") \
+            else " [%s]" % k["host"]
+        print("  key %s  %-5s %s%s  %s" % (k["key_label"], k["state"],
+                                           k["cwd"] or "?", where, k["tty"] or ""))
 
 
 def main(argv):

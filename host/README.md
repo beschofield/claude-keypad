@@ -1,6 +1,10 @@
-# Host side (Mac)
+# Host side (Mac and Linux)
 
 Everything here uses only the Python that's already installed. Nothing to `pip install`.
+
+The same files run on the Mac and on the Linux desktop. The bridge runs on whichever machine the keypad is plugged into; hooks on both machines send events to `127.0.0.1:47823`. When the keypad is on the Mac, the bridge keeps an SSH tunnel to each host in `TUNNELS` (in `bridge_config.py`) so Linux sessions' hooks reach it. See "Two machines" in [../firmware/PLAN.md](../firmware/PLAN.md).
+
+On Linux, your user needs to be in the `dialout` group to use the keypad's serial port.
 
 | File | What it does |
 |---|---|
@@ -8,8 +12,8 @@ Everything here uses only the Python that's already installed. Nothing to `pip i
 | `bridge_config.py` | **Edit this** to change which Claude Code event sets which state. |
 | `hook.py` | What Claude Code runs on each event. Silent, always exits 0, under 80 ms, does nothing if the bridge isn't running. |
 | `install.py` | Adds/removes the hooks. `--dry-run` first; makes a dated backup; `--uninstall` to remove; `--settings FILE` to target one project. |
-| `ghostty.py` | Brings a Ghostty terminal to the front by its tty. Only lists tty/pid and calls `focus`: never types into a terminal or reads titles. |
-| `check.py` | Quick Ghostty check for a new Mac: run it in a plain Ghostty tab and paste the report back. |
+| `ghostty.py` | Mac only. Finds the Mac tab behind an SSH session (`lsof`) and brings a Ghostty terminal to the front by its tty. Only lists tty/pid and calls `focus`: never types into a terminal or reads titles. |
+| `check.py` | Quick checks for a new machine (Mac or Linux), run in a plain tab: Ghostty focus, SSH-session-to-Mac-tab lookup, serial port. Prints a report to paste back. |
 | `simulate.py` | Fake Claude sessions for testing without Claude. |
 | `keypad.py` | Talk to the keypad directly: `listen`, `send "S 3 need"`, `states`. |
 

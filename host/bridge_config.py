@@ -28,11 +28,21 @@ JUMP = "ghostty"
 # Keys handed out to new sessions, in this order (0 = top-left).
 KEY_ORDER = list(range(16))
 
-# Files the bridge and hook share. Private to your user account.
+# Hooks send events to this port on their own machine (localhost only).
+# The bridge that has the keypad listens on it.
+PORT = 47823
+
+# Mac only: SSH hosts whose Claude sessions should reach this keypad.
+# While the keypad is plugged into the Mac, the bridge keeps one background
+# `ssh -N -R` tunnel open to each, so their hooks arrive here. Use the same
+# name you type after `ssh` (an alias from ~/.ssh/config works).
+TUNNELS = []          # e.g. ["puget"]
+
+# Status file, private to your user account.
 HOME = os.path.expanduser("~/.claude-keypad")
-SOCKET = os.path.join(HOME, "bridge.sock")
 STATUS = os.path.join(HOME, "status.json")
 
 PING_EVERY = 3        # seconds between heartbeats to the keypad
 ALIVE_EVERY = 15      # seconds between checks that each session's Claude still runs
 RECONNECT_EVERY = 2   # seconds between tries when the keypad is unplugged
+TUNNEL_RETRY = 10     # seconds before restarting an SSH tunnel that dropped

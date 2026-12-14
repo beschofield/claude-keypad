@@ -5,7 +5,7 @@
     python3 host/keypad.py send "S 3 need"   send one or more commands
     python3 host/keypad.py states            put every state on a key, then listen
 
-Port: set KEYPAD_PORT, otherwise the first /dev/cu.usbmodem* is used.
+Port: set KEYPAD_PORT, otherwise it's found automatically (Mac or Linux).
 """
 
 import glob
@@ -21,9 +21,13 @@ def find_port():
     port = os.environ.get("KEYPAD_PORT")
     if port:
         return port
-    ports = sorted(glob.glob("/dev/cu.usbmodem*"))
+    # Mac: /dev/cu.usbmodem*. Linux: a stable by-id name if there is one,
+    # else /dev/ttyACM* (your user needs to be in the `dialout` group).
+    ports = (sorted(glob.glob("/dev/cu.usbmodem*"))
+             or sorted(glob.glob("/dev/serial/by-id/*MicroPython*"))
+             or sorted(glob.glob("/dev/ttyACM*")))
     if not ports:
-        raise SystemExit("Keypad not found: is it plugged in? (no /dev/cu.usbmodem*)")
+        raise SystemExit("Keypad not found: is it plugged in?")
     return ports[0]
 
 

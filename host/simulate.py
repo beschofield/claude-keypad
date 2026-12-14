@@ -38,9 +38,15 @@ SCRIPT = [
 
 def fire(sid, event):
     payload = {"session_id": sid, "hook_event_name": event, "cwd": SESSIONS[sid]}
+    env = dict(os.environ)
+    if "--remote" in sys.argv:
+        # Look like a session SSH'd in from elsewhere (fake address, so
+        # pressing its key reports "no ssh to ... on this Mac").
+        env["SSH_CONNECTION"] = "192.0.2.10 50000 192.0.2.20 22"
+        env["KEYPAD_TEST_HOST"] = "fake-linux"
     t = time.monotonic()
     subprocess.run([sys.executable, "-I", "-S", HOOK], input=json.dumps(payload),
-                   text=True, capture_output=True, timeout=5)
+                   text=True, capture_output=True, timeout=5, env=env)
     ms = (time.monotonic() - t) * 1000
     print("  %-14s %-17s hook took %3.0f ms" % (sid, event, ms), flush=True)
     return ms

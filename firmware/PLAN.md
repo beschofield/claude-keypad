@@ -138,8 +138,28 @@ Tasks:
 3. ✅ **Serial protocol:** `S`/`B`/`PING` in, `P`/`L` out. Drive it by hand from a terminal.
 4. ✅ **Claude Code host bridge:** Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) tell a small host program which session changed. It gives each session a key and sends `S <key> <state>`. Hooks live in `~/.claude/settings.json`, so they apply to any Claude Code account signed in on this Mac, the work one included.
 5. 🔶 **Jump to a Claude Code session in Ghostty:** built (`host/ghostty.py`); `P <key>` brings that session's Ghostty tab to the front. Needs its first real run: `python3 host/check.py` in a plain Ghostty tab on the work setup. See "Jumping to a session" below.
-6. **Wi-Fi transport** (phase 2).
+6. 🔶 **Two machines:** built and tested on the Mac with simulated remote sessions: hooks over localhost TCP, the Mac bridge's SSH tunnel (`TUNNELS` in `host/bridge_config.py`), SSH-session → Mac-tab matching, Linux serial support. Still to do: first real runs of `host/check.py` on both machines, and bridge autostart (LaunchAgent on the Mac, systemd user service on Linux). See "Two machines".
+6b. **Wi-Fi transport** (optional later; less needed now the SSH tunnel covers the remote case).
 7. **T3 Code** (later): add a second host adapter for T3 Code. Firmware and protocol stay the same.
+
+## Two machines (decided 2026-12-14)
+
+The work Claude Code runs on a **Linux desktop**. Usually it's reached by SSH from **Ghostty on the MacBook**; sometimes it's used directly, in **Ghostty on Linux**. Claude runs straight in the shell (no tmux). The keypad moves between the two machines, so both setups must work:
+
+| Keypad plugged into | Bridge runs on | Claude sessions it sees | Key press does |
+|---|---|---|---|
+| **MacBook** | Mac | Linux sessions over SSH, plus any local Mac sessions | brings the Mac Ghostty tab holding that SSH session to the front |
+| **Linux desktop** | Linux | local Linux sessions | lights only for now: Linux Ghostty can't yet bring a given tab forward from outside (a `+present-surface` command is proposed upstream, not shipped) |
+
+**One bridge program, installed on both machines.** It runs all the time (LaunchAgent on the Mac, systemd user service on Linux) and watches for the keypad. Only the bridge that **has the keypad** takes part:
+
+- **Hooks always send to `127.0.0.1:47823`** on the machine they run on, over TCP. If nothing is listening, the connection is refused at once and the hook exits silently.
+- **The bridge with the keypad claims that port.** On Linux it listens on it directly. On the Mac it listens locally *and* keeps one background SSH tunnel open (`ssh -N -R 127.0.0.1:47823:127.0.0.1:47823 <linux-host>`), so Linux hooks reach the Mac. When the keypad is unplugged, the bridge closes the port and the tunnel, and the other machine's bridge can take over when the keypad is plugged in there.
+- Moving the keypad starts with a blank pad: each session reappears on its next event.
+
+**Matching an SSH session to its Mac Ghostty tab.** The hook sends `SSH_CONNECTION` (`client_ip client_port server_ip server_port`) from Claude's environment. On the Mac, the bridge finds the local `ssh` process using that client port (`lsof`), then that process's tty, then focuses the Ghostty terminal with that tty. Works as long as nothing rewrites ports between the two machines; if a VPN does, it falls back to the only `ssh` connection to that server, and does nothing if there are several.
+
+**Remote sessions skip the "is Claude still running?" check**, since their process numbers belong to the other machine. They're freed by `SessionEnd`, or by a long press.
 
 ## Jumping to a session (Ghostty)
 
@@ -172,7 +192,7 @@ All planning and building happens here (personal). The work setup is only for sh
 **Test steps, each one separate and quick:**
 
 1. **Keypad only** (no Claude involved): plug in the Pico and run `python3 host/keypad.py states` in an ordinary shell tab. Every key lights in a state and presses are printed.
-2. **Ghostty check** (no Claude involved): `python3 host/check.py` lists only each Ghostty terminal's tty and pid, not titles or contents, and brings its own tab back to the front once. This is when macOS asks for permission to control Ghostty, and it asks on behalf of the terminal app running the script, not the Claude app.
+2. **Ghostty and SSH checks** (no Claude involved): on Linux, in an SSH session from the Mac, `python3 host/check.py` reports Python, `ps`, serial port and SSH details, and prints a command for the Mac. On the Mac, in a plain Ghostty tab, `python3 host/check.py` checks Ghostty focus, and `python3 host/check.py ssh "..."` checks that the SSH session's Mac tab can be found and brought forward. Only ttys and process numbers are read, never titles or contents. This is when macOS asks for permission to control Ghostty, and it asks on behalf of the terminal app running the script, not the Claude app.
 3. **Hooks:** `python3 host/install.py`, use Claude Code normally for a few minutes, check the keys follow along, then `python3 host/install.py --uninstall` if anything is off. The report gets pasted back here.
 
 Optional: if a fully separate personal Claude Code is ever wanted on the same machine, `CLAUDE_CONFIG_DIR=~/.claude-personal claude` gives one with its own login and settings, without touching the work login. Not needed for the steps above.

@@ -81,6 +81,47 @@ def focus(tty=None, cwd=None):
     return ok and out.startswith("focused"), out
 
 
+def tty_for_ssh(ssh_connection):
+    """Find the Mac tty of the `ssh` that a remote session came in through.
+
+    `ssh_connection` is the remote side's SSH_CONNECTION:
+    "client_ip client_port server_ip server_port". Returns (tty or None, how).
+    """
+    try:
+        _cip, cport, sip, sport = ssh_connection.split()
+    except (AttributeError, ValueError):
+        return None, "no SSH details"
+    host = "[%s]" % sip if ":" in sip else sip
+    try:
+        out = subprocess.run(["lsof", "-nP", "-a", "-i", "TCP@%s:%s" % (host, sport),
+                              "-sTCP:ESTABLISHED", "-c", "ssh", "-Fpn"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except Exception as e:
+        return None, "lsof failed: %s" % e
+    conns, pid = [], None             # [(pid, local_port)]
+    for line in out.splitlines():
+        if line.startswith("p"):
+            pid = line[1:]
+        elif line.startswith("n") and "->" in line and pid:
+            local = line[1:].split("->")[0]
+            conns.append((pid, local.rsplit(":", 1)[-1]))
+    exact = [p for p, port in conns if port == cport]
+    pids = sorted(set(p for p, _ in conns))
+    if exact:
+        pid, how = exact[0], "matched ssh by port"
+    elif len(pids) == 1:
+        pid, how = pids[0], "only one ssh to that server"
+    elif not pids:
+        return None, "no ssh to %s:%s on this Mac" % (sip, sport)
+    else:
+        return None, "%d ssh connections to that server and none matched" % len(pids)
+    tty = subprocess.run(["ps", "-o", "tty=", "-p", pid], capture_output=True,
+                         text=True, timeout=5).stdout.strip()
+    if tty in ("", "??"):
+        return None, "that ssh has no terminal"
+    return "/dev/" + tty, how
+
+
 def list_terminals():
     """[(tty, pid), ...] for every Ghostty terminal, or raises RuntimeError."""
     ok, out = _run(_LIST)
