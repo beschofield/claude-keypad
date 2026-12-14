@@ -207,6 +207,10 @@ class Bridge:
             log("key %X pressed: %s (Ghostty on Linux can't bring a tab forward yet)"
                 % (key, s.label))
             return
+        if s.local and not s.tty:
+            log("key %X pressed: %s isn't running in a terminal (e.g. the desktop "
+                "app), nothing to bring up" % (key, s.label))
+            return
 
         def work():   # lsof / osascript can take a moment; keep the main loop free
             if s.local:
