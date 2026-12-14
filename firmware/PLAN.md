@@ -137,8 +137,8 @@ Tasks:
 2. ✅ **States and animations:** all six states, test them with a local script.
 3. ✅ **Serial protocol:** `S`/`B`/`PING` in, `P`/`L` out. Drive it by hand from a terminal.
 4. ✅ **Claude Code host bridge:** Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) tell a small host program which session changed. It gives each session a key and sends `S <key> <state>`. Hooks live in `~/.claude/settings.json`, so they apply to any Claude Code account signed in on this Mac, the work one included.
-5. 🔶 **Jump to a Claude Code session in Ghostty:** built (`host/ghostty.py`); `P <key>` brings that session's Ghostty tab to the front. Needs its first real run: `python3 host/check.py` in a plain Ghostty tab on the work setup. See "Jumping to a session" below.
-6. 🔶 **Two machines:** built and tested on the Mac with simulated remote sessions: hooks over localhost TCP, the Mac bridge's SSH tunnel (`TUNNELS` in `host/bridge_config.py`), SSH-session → Mac-tab matching, Linux serial support. Still to do: first real runs of `host/check.py` on both machines, and bridge autostart (LaunchAgent on the Mac, systemd user service on Linux). See "Two machines".
+5. ✅ **Jump to a Claude Code session in Ghostty (Mac):** `P <key>` brings that session's Ghostty tab to the front. Verified 2026-12-14 with `host/check.py`: local tab by tty, and a Linux SSH session traced to its Mac tab by port (`matched ssh by port`) and focused.
+6. 🔶 **Two machines:** built and tested on the Mac with simulated remote sessions: hooks over localhost TCP, the Mac bridge's SSH tunnel (`TUNNELS` in `host/bridge_config.py`), SSH-session → Mac-tab matching, Linux serial support. `host/check.py` passed on both machines (2026-12-14). Still to do: set `TUNNELS`, a first end-to-end run with real hooks on Linux, and bridge autostart (LaunchAgent on the Mac, systemd user service on Linux). See "Two machines".
 6b. **Wi-Fi transport** (optional later; less needed now the SSH tunnel covers the remote case).
 7. **T3 Code** (later): add a second host adapter for T3 Code. Firmware and protocol stay the same.
 
