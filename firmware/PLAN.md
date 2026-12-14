@@ -1,6 +1,6 @@
 # Firmware plan
 
-Status: milestone 1 done (2026-12-14): hardware confirmed working.
+Status: milestones 1–2 done (2026-12-14).
 
 ## Hardware
 
@@ -38,7 +38,10 @@ The firmware runs the animations itself, so the host only sends state changes.
 - `anim`: one of a small set of animations in `anim.py`: `solid`, `pulse`, `breathe`, `blink`, `off`
 - `speed`: cycle length in seconds
 - `level`: brightness for that state, 0.0–1.0
+- `low`: optional, the darkest point of a pulse / breathe / blink
 - `then`: optional, a state to fall back to and after how long (e.g. `done` → `idle` after 10 min)
+
+A single `ANIMATE = False` in `states.py` switches the whole pad to colours only, with no animation.
 
 ```python
 STATES = {
@@ -131,7 +134,7 @@ Tasks:
 ## Milestones
 
 1. ✅ **Hello hardware:** flash MicroPython on the Pico 2 W, light all 16 keys, print key numbers when pressed. This confirms the pin map and the key numbering.
-2. **States and animations:** all six states, test them with a local script.
+2. ✅ **States and animations:** all six states, test them with a local script.
 3. **Serial protocol:** `S`/`B`/`PING` in, `P`/`L` out. Drive it by hand from a terminal.
 4. **Claude Code host bridge:** Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) tell a small host program which session changed. It gives each session a key and sends `S <key> <state>`. Hooks live in `~/.claude/settings.json`, so they apply to any Claude Code account signed in on this Mac, the work one included.
 5. **Jump to a Claude Code session in Ghostty:** `P <key>` brings that session's Ghostty tab to the front. See "Jumping to a session" below.

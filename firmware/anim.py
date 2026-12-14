@@ -1,0 +1,92 @@
+# Animations and the per-key renderer.
+#
+# Each animation maps (time in seconds, cycle length in seconds) to a level
+# between 0 and 1. The renderer multiplies that by the state's level and
+# colour. To add an animation, add a function here and name it in states.py.
+
+import math
+import time
+
+TWO_PI = 2 * math.pi
+
+
+def _wave(t, speed):
+    """Smooth 0 -> 1 -> 0 over one cycle."""
+    return 0.5 - 0.5 * math.cos(TWO_PI * t / speed)
+
+
+# Each takes (t, speed, low): `low` is the darkest point of the cycle, 0-1.
+ANIMS = {
+    "off":     lambda t, s, lo: 0.0,
+    "solid":   lambda t, s, lo: 1.0,
+    "pulse":   lambda t, s, lo: lo + (1 - lo) * _wave(t, s),
+    "breathe": lambda t, s, lo: lo + (1 - lo) * _wave(t, s),
+    "blink":   lambda t, s, lo: 1.0 if (t % s) < s / 2 else lo,
+}
+
+# Default darkest point per animation, used when a state has no `low`.
+DEFAULT_LOW = {"pulse": 0.35, "breathe": 0.03, "blink": 0.0}
+
+GAMMA = 2.2   # makes fades look even to the eye
+
+
+def check(states):
+    """Raise ValueError with a readable message if states.py has a mistake."""
+    if "off" not in states:
+        raise ValueError('states.py: there must be an "off" state')
+    for name, st in states.items():
+        if st.get("anim") not in ANIMS:
+            raise ValueError("states.py: %s has unknown anim %r (use one of %s)"
+                             % (name, st.get("anim"), ", ".join(ANIMS)))
+        c = st.get("color")
+        if not (isinstance(c, tuple) and len(c) == 3):
+            raise ValueError("states.py: %s color must be (r, g, b)" % name)
+        then = st.get("then")
+        if then and then[0] not in states:
+            raise ValueError("states.py: %s 'then' points at unknown state %r"
+                             % (name, then[0]))
+
+
+class Renderer:
+    def __init__(self, pad, states, n_keys=16, animate=True):
+        check(states)
+        self.pad = pad
+        self.states = states
+        self.n = n_keys
+        self.animate = animate   # False: every state shows its colour steadily
+        now = time.ticks_ms()
+        self._cur = ["off"] * n_keys
+        self._since = [now] * n_keys
+
+    def set(self, key, name):
+        if name not in self.states:
+            raise ValueError("unknown state %r" % name)
+        if not 0 <= key < self.n:
+            raise ValueError("key out of range: %r" % key)
+        if self._cur[key] != name:
+            self._cur[key] = name
+            self._since[key] = time.ticks_ms()
+
+    def get(self, key):
+        return self._cur[key]
+
+    def frame(self):
+        """Work out every key's colour for this moment and send it."""
+        now = time.ticks_ms()
+        t = now / 1000          # shared clock, so keys in one state move together
+        for k in range(self.n):
+            st = self.states[self._cur[k]]
+            then = st.get("then")
+            if then and time.ticks_diff(now, self._since[k]) >= then[1] * 1000:
+                self.set(k, then[0])
+                st = self.states[then[0]]
+            # Gamma only on the animation, so a low `level` like 0.04 stays visible.
+            name = st["anim"]
+            if not self.animate and name != "off":
+                name = "solid"
+            low = st.get("low", DEFAULT_LOW.get(name, 0.0))
+            a = ANIMS[name](t, st.get("speed", 2.0), low) ** GAMMA
+            lvl = st.get("level", 1.0) * a
+            r, g, b = st["color"]
+            self.pad.set(k, int(r * lvl), int(g * lvl), int(b * lvl))
+        self.pad.show()

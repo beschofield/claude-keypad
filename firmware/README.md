@@ -19,3 +19,18 @@ mpremote cp keypad.py : + run hello.py
 Keys light one at a time in order 0–15, then show a rainbow. Pressing a key turns it white and prints its number. Ctrl-C stops it.
 
 Key numbers match the hex labels on the pad. With the USB cable on the left, key 0 is top-left.
+
+## Milestone 2: key states
+
+```
+cd firmware
+mpremote cp keypad.py : + cp anim.py : + cp states.py : + run demo.py
+```
+
+Each key starts in a state; pressing it moves it to the next one. To change how states look, edit [states.py](states.py), then:
+
+```
+mpremote cp states.py : + run demo.py
+```
+
+Handy settings in `states.py`: `level` (brightness of a state), `low` (darkest point of a pulse), `speed` (seconds per cycle), and `ANIMATE = False` for colours only.
