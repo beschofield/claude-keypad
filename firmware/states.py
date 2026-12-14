@@ -20,7 +20,7 @@ STATES = {
     "off":  dict(color=(0, 0, 0),       anim="off"),
 
     # session exists, nothing happening
-    "idle": dict(color=(255, 255, 255), anim="solid",   level=0.12),
+    "idle": dict(color=(255, 255, 255), anim="solid",   level=0.07),
 
     # Claude is working. Raise `low` to make the dark part of the pulse lighter.
     "work": dict(color=(0, 80, 255),    anim="pulse",   speed=2.5, level=0.35,
