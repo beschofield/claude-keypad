@@ -1,6 +1,6 @@
 # Firmware plan
 
-Status: milestones 1–3 done (2026-12-14).
+Status: milestones 1–4 done (2026-12-14).
 
 ## Hardware
 
@@ -136,7 +136,7 @@ Tasks:
 1. ✅ **Hello hardware:** flash MicroPython on the Pico 2 W, light all 16 keys, print key numbers when pressed. This confirms the pin map and the key numbering.
 2. ✅ **States and animations:** all six states, test them with a local script.
 3. ✅ **Serial protocol:** `S`/`B`/`PING` in, `P`/`L` out. Drive it by hand from a terminal.
-4. **Claude Code host bridge:** Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) tell a small host program which session changed. It gives each session a key and sends `S <key> <state>`. Hooks live in `~/.claude/settings.json`, so they apply to any Claude Code account signed in on this Mac, the work one included.
+4. ✅ **Claude Code host bridge:** Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) tell a small host program which session changed. It gives each session a key and sends `S <key> <state>`. Hooks live in `~/.claude/settings.json`, so they apply to any Claude Code account signed in on this Mac, the work one included.
 5. **Jump to a Claude Code session in Ghostty:** `P <key>` brings that session's Ghostty tab to the front. See "Jumping to a session" below.
 6. **Wi-Fi transport** (phase 2).
 7. **T3 Code** (later): add a second host adapter for T3 Code. Firmware and protocol stay the same.
@@ -173,7 +173,7 @@ All planning and building happens here (personal). The work setup is only for sh
 
 1. **Keypad only** (no Claude involved): plug in the Pico, run `host/check.sh` in an ordinary shell tab. It lights the keys, asks for a couple of key presses, and prints a short report to paste back here.
 2. **Ghostty check** (no Claude involved): `host/check.sh --ghostty` lists only each Ghostty terminal's tty and pid, not titles or contents, and focuses a tab you pick. This is when macOS asks for permission to control Ghostty, and it asks on behalf of the terminal app running the script, not the Claude app.
-3. **Hooks:** `install.sh`, use Claude Code normally for a few minutes, check the keys follow along, then `uninstall.sh` if anything is off. The report gets pasted back here.
+3. **Hooks:** `python3 host/install.py`, use Claude Code normally for a few minutes, check the keys follow along, then `python3 host/install.py --uninstall` if anything is off. The report gets pasted back here.
 
 Optional: if a fully separate personal Claude Code is ever wanted on the same machine, `CLAUDE_CONFIG_DIR=~/.claude-personal claude` gives one with its own login and settings, without touching the work login. Not needed for the steps above.
 
@@ -184,10 +184,12 @@ It's built and planned in this personal setup and kept on the personal GitHub. T
 Setting it up on the work install should be one step:
 
 ```
-git clone https://github.com/beschofield/claude-keypad && ./claude-keypad/host/install.sh
+git clone https://github.com/beschofield/claude-keypad && python3 claude-keypad/host/install.py --dry-run
 ```
 
-`install.sh` (milestone 4) will start the host bridge at login and merge the keypad hooks into `~/.claude/settings.json` without touching other settings. An `uninstall.sh` takes them back out.
+`host/install.py` merges the keypad hooks into `~/.claude/settings.json` without touching other settings, with a dated backup, and `--uninstall` takes them back out. Still to do: start the bridge automatically at login (a macOS LaunchAgent).
+
+**Shared settings on this Mac:** `~/.claude` is used by every Claude Code here: the desktop app's Code tab (personal) and the CLI in Ghostty (work). Hooks installed there light keys for both. During development they're installed per project instead (`--settings <project>/.claude/settings.local.json`).
 
 ## Open questions
 
