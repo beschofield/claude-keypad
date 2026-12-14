@@ -156,18 +156,23 @@ How it fits together:
 
 macOS asks once to let the bridge control Ghostty (Privacy & Security → Automation). Still to confirm: the exact format of Ghostty's `tty` value (with or without `/dev/`).
 
-## Testing with a personal Claude Code alongside work
+## Testing on the work setup
 
-Claude Code reads its whole setup (login, settings, hooks) from `CLAUDE_CONFIG_DIR`, which defaults to `~/.claude`. Pointing it at a second folder gives a second, separate Claude Code with its own login, so the work one is untouched:
+All planning and building happens here (personal). The work setup is only for short test runs, and the results get pasted back here. No extra Claude session is opened in Ghostty, and the work flow isn't interrupted.
 
-```
-alias claude-personal='CLAUDE_CONFIG_DIR=~/.claude-personal claude'
-```
+**Rules for anything that touches the work setup:**
 
-- Run `claude-personal` in any Ghostty tab and sign in with the personal account once. Plain `claude` stays the work login.
-- During development, the keypad's hooks go in `~/.claude-personal/settings.json` only, so a broken hook can't affect work sessions.
-- `install.sh` takes the target folder, so the same script installs into `~/.claude-personal` now and `~/.claude` (work) when it's ready.
-- Run `/status` in each one to confirm which account it's using.
+- Hooks must never slow down or break a Claude session. They exit 0 whatever happens, finish in well under 100 ms, and do nothing if the keypad or bridge isn't running.
+- `install.sh` backs up `~/.claude/settings.json` before changing it, adds only the keypad's hook entries, and prints exactly what it changed. `uninstall.sh` removes those entries and nothing else.
+- Nothing ever types into a terminal. The only Ghostty control used is `focus`, to bring a tab forward.
+
+**Test steps, each one separate and quick:**
+
+1. **Keypad only** (no Claude involved): plug in the Pico, run `host/check.sh` in an ordinary shell tab. It lights the keys, asks for a couple of key presses, and prints a short report to paste back here.
+2. **Ghostty check** (no Claude involved): `host/check.sh --ghostty` lists only each Ghostty terminal's tty and pid, not titles or contents, and focuses a tab you pick. This is when macOS asks for permission to control Ghostty, and it asks on behalf of the terminal app running the script, not the Claude app.
+3. **Hooks:** `install.sh`, use Claude Code normally for a few minutes, check the keys follow along, then `uninstall.sh` if anything is off. The report gets pasted back here.
+
+Optional: if a fully separate personal Claude Code is ever wanted on the same machine, `CLAUDE_CONFIG_DIR=~/.claude-personal claude` gives one with its own login and settings, without touching the work login. Not needed for the steps above.
 
 ## Where it's built vs. where it runs
 
