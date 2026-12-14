@@ -19,6 +19,6 @@ The first target is **T3 Code**. If that doesn't work out, the host side may swi
 ## Hardware
 
 - Raspberry Pi Pico 2 W
-- 4x4 silicone button pad with per-key RGB LEDs (assumed: Pimoroni Pico RGB Keypad Base, APA102 LEDs)
+- 4x4 silicone button pad with per-key RGB LEDs (Pimoroni Pico RGB Keypad Base, APA102 LEDs)
 
 Firmware plan: [firmware/PLAN.md](firmware/PLAN.md)

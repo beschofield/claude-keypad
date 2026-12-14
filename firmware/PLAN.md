@@ -5,7 +5,7 @@ Status: draft, 2026-12-14. Nothing built yet.
 ## Hardware
 
 - **Board:** Raspberry Pi Pico 2 W (RP2350 plus a CYW43439 Wi-Fi/Bluetooth chip).
-- **Keypad:** assumed to be the Pimoroni **Pico RGB Keypad Base**: a 4x4 silicone pad with one APA102 RGB LED per key. *Confirm this.*
+- **Keypad:** Pimoroni **Pico RGB Keypad Base** (confirmed): a 4x4 silicone pad with one APA102 RGB LED per key.
 
 Pin map, taken from Pimoroni's `pico_rgb_keypad` driver:
 
@@ -31,6 +31,29 @@ That way, if T3 Code doesn't work out and the orchestrator changes, only the hos
 ## Key states
 
 The firmware runs the animations itself, so the host only sends state changes.
+
+**States are meant to be edited.** All of them live in one table in `firmware/states.py`, one row per state, and nothing else in the firmware hard-codes a state name. Each row gives:
+
+- `color`: RGB, e.g. `(255, 140, 0)`
+- `anim`: one of a small set of animations in `anim.py`: `solid`, `pulse`, `breathe`, `blink`, `off`
+- `speed`: cycle length in seconds
+- `level`: brightness for that state, 0.0–1.0
+- `then`: optional, a state to fall back to and after how long (e.g. `done` → `idle` after 10 min)
+
+```python
+STATES = {
+    "off":  dict(color=(0, 0, 0),       anim="off"),
+    "idle": dict(color=(255, 255, 255), anim="solid",   level=0.05),
+    "work": dict(color=(0, 80, 255),    anim="pulse",   speed=2.0, level=0.4),
+    "need": dict(color=(255, 140, 0),   anim="breathe", speed=1.2, level=1.0),
+    "done": dict(color=(0, 255, 60),    anim="solid",   level=0.6),
+    "err":  dict(color=(255, 0, 0),     anim="blink",   speed=0.8, level=0.6),
+}
+```
+
+Changing a colour, an animation or a timing means editing a row. Adding a state means adding a row and copying the file to the board with `mpremote`, with no other code changes. The host can send any state name in the table, and an unknown name gets `ERR`. Which Claude events map to which state is set separately on the host side, so it can be changed without touching the keypad.
+
+The first set of states:
 
 | State | Meaning | Look (first pass) |
 |---|---|---|
@@ -92,8 +115,9 @@ Alternatives: CircuitPython (drag-and-drop editing on a USB drive, very friendly
 ```
 firmware/
   main.py        boot: start the tasks
+  states.py      the editable state table (see Key states)
   keypad.py      TCA9555 scan + debounce, APA102 write
-  anim.py        per-state animations, ~50 fps frame loop
+  anim.py        the animation functions, ~50 fps frame loop
   link.py        protocol parser; USB serial now, Wi-Fi later
   config.py      brightness, timings, Wi-Fi settings (secrets kept out of git)
 ```
@@ -109,14 +133,16 @@ Tasks:
 1. **Hello hardware:** flash MicroPython on the Pico 2 W, light all 16 keys, print key numbers when pressed. This confirms the pin map and the key numbering.
 2. **States and animations:** all six states, test them with a local script.
 3. **Serial protocol:** `S`/`B`/`PING` in, `P`/`L` out. Drive it by hand from a terminal.
-4. **Minimal host bridge:** Claude Code hooks → set key state; key press → print which session. Proves the loop before T3 Code.
-5. **Jump to session:** wire `P <key>` to actually focus the session in T3 Code (needs research into what T3 Code exposes).
+4. **Claude Code host bridge:** Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) tell a small host program which session changed. It gives each session a key and sends `S <key> <state>`. Hooks live in `~/.claude/settings.json`, so they apply to any Claude Code account signed in on this Mac, the work one included.
+5. **Jump to a Claude Code session:** `P <key>` brings up that session's terminal window or tab. Needs research into what each terminal app allows, e.g. AppleScript for Terminal or iTerm.
 6. **Wi-Fi transport** (phase 2).
+7. **T3 Code** (later): add a second host adapter for T3 Code. Firmware and protocol stay the same.
 
 ## Open questions
 
-- Is the keypad the Pimoroni Pico RGB Keypad Base?
 - How should sessions map to keys: first free key, a fixed key per project, or user-assigned?
 - With more than 16 sessions, what happens: ignore the extras, or one key shows "more"?
 - Long press to dismiss: useful, or should every press just jump?
-- What does T3 Code expose for (a) "session needs attention / finished" and (b) "open this session"? This decides whether milestone 5 works with T3 Code or needs a different orchestrator.
+- Where do the Claude Code sessions run: terminal app (which one?), the desktop app, or both? This decides how "jump to session" works.
+- Does the work account's admin push settings that turn hooks off? Nothing on this Mac does today, but an organization can also set this from the server. Test early with one hook.
+- Later, for T3 Code: what does it expose for (a) "session needs attention / finished" and (b) "open this session"?
