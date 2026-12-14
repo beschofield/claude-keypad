@@ -36,6 +36,9 @@ STATES = {
 
     # something went wrong
     "err":  dict(color=(255, 0, 0),     anim="blink",   speed=1.0, level=0.6),
+
+    # shown on key 0 only, when the computer isn't talking to the keypad
+    "nohost": dict(color=(255, 0, 0),   anim="breathe", speed=4.0, level=0.2),
 }
 
 # Overall brightness of the whole pad, 0.0-1.0 (APA102 global brightness).

@@ -54,6 +54,10 @@ class Renderer:
         self.states = states
         self.n = n_keys
         self.animate = animate   # False: every state shows its colour steadily
+        self.solo = None         # a state name: show only key 0 in it, rest dark
+        self.held = 0            # bitmask of keys being held down
+        self.held_level = 0.25
+        self._color = [None] * n_keys   # per-key colour override (C command)
         now = time.ticks_ms()
         self._cur = ["off"] * n_keys
         self._since = [now] * n_keys
@@ -66,18 +70,38 @@ class Renderer:
         if self._cur[key] != name:
             self._cur[key] = name
             self._since[key] = time.ticks_ms()
+            self._color[key] = None
 
     def get(self, key):
         return self._cur[key]
+
+    def set_color(self, key, rgb):
+        """Override this key's colour until its state next changes."""
+        self._color[key] = rgb
+
+    def reset(self):
+        for k in range(self.n):
+            self.set(k, "off")
 
     def frame(self):
         """Work out every key's colour for this moment and send it."""
         now = time.ticks_ms()
         t = now / 1000          # shared clock, so keys in one state move together
         for k in range(self.n):
-            st = self.states[self._cur[k]]
+            if self.held & (1 << k):
+                v = int(255 * self.held_level)
+                self.pad.set(k, v, v, v)
+                continue
+            if self.solo:
+                if k:
+                    self.pad.set(k, 0, 0, 0)
+                    continue
+                st = self.states[self.solo]
+            else:
+                st = self.states[self._cur[k]]
             then = st.get("then")
-            if then and time.ticks_diff(now, self._since[k]) >= then[1] * 1000:
+            if not self.solo and then and \
+                    time.ticks_diff(now, self._since[k]) >= then[1] * 1000:
                 self.set(k, then[0])
                 st = self.states[then[0]]
             # Gamma only on the animation, so a low `level` like 0.04 stays visible.
@@ -87,6 +111,6 @@ class Renderer:
             low = st.get("low", DEFAULT_LOW.get(name, 0.0))
             a = ANIMS[name](t, st.get("speed", 2.0), low) ** GAMMA
             lvl = st.get("level", 1.0) * a
-            r, g, b = st["color"]
+            r, g, b = (not self.solo and self._color[k]) or st["color"]
             self.pad.set(k, int(r * lvl), int(g * lvl), int(b * lvl))
         self.pad.show()

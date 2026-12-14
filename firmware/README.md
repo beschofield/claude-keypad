@@ -34,3 +34,21 @@ mpremote cp states.py : + run demo.py
 ```
 
 Handy settings in `states.py`: `level` (brightness of a state), `low` (darkest point of a pulse), `speed` (seconds per cycle), and `ANIMATE = False` for colours only.
+
+## Milestone 3: the keypad on its own
+
+Copy everything once; after that the firmware (`main.py`) starts by itself whenever the Pico is plugged in:
+
+```
+mpremote cp keypad.py anim.py states.py config.py main.py : + reset
+```
+
+Talk to it from the Mac (standard Python, nothing to install):
+
+```
+python3 host/keypad.py states          # every state on a key, then show presses
+python3 host/keypad.py listen          # just show presses
+python3 host/keypad.py send "S 3 need" "S F done"
+```
+
+If nothing talks to the keypad for 10 seconds, every key clears and key 0 breathes red ("no computer connected"). Change `HOST_TIMEOUT` in `config.py` (0 turns it off).
