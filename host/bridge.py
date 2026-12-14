@@ -50,6 +50,9 @@ class Session:
         self.pid = None
         self.host = None
         self.ssh = None
+        self.last_event = time.monotonic()
+        self.dark = False        # quiet too long or its tab closed: light off
+        self.ssh_seen = False    # its SSH connection has been found on this Mac
 
     @property
     def local(self):
@@ -63,6 +66,7 @@ class Session:
 
     def as_dict(self):
         return {"key": self.key, "key_label": "%X" % self.key, "state": self.state,
+                "dark": self.dark,
                 "session": self.id, "host": self.host, "cwd": self.cwd,
                 "tty": self.tty, "pid": self.pid, "ssh": self.ssh}
 
@@ -138,6 +142,8 @@ class Bridge:
         self._next_try = 0
         self._next_ping = 0
         self._next_alive = 0
+        self._next_tabs = 0
+        self._tab_results = None           # list while a tab check runs
         os.makedirs(cfg.HOME, mode=0o700, exist_ok=True)
 
     # ---- keypad ------------------------------------------------------------
@@ -150,7 +156,7 @@ class Bridge:
 
     def push(self, key):
         s = self.by_key[key]
-        self.send("S %d %s" % (key, s.state if s else "off"))
+        self.send("S %d %s" % (key, s.state if s and not s.dark else "off"))
 
     def push_all(self):
         self.send("S * off")
@@ -210,14 +216,18 @@ class Bridge:
         if not s:
             log("key %X pressed: no session" % key)
             return
+        changed = False
         if kind == "P":
             self.jump(key, s)
             new = cfg.ACK_STATES.get(s.state)
+            if s.dark:                      # picking it back up: light it again
+                s.dark, s.last_event, changed = False, time.monotonic(), True
         else:
             log("key %X long press -> dismiss %s" % (key, s.label))
             new = cfg.LONG_PRESS_STATES.get(s.state)
         if new and new != s.state:
-            s.state = new
+            s.state, changed = new, True
+        if changed:
             self.push(key)
             self.save_status()
 
@@ -307,10 +317,14 @@ class Bridge:
                 return
         for field in ("cwd", "tty", "pid", "host", "ssh"):
             if msg.get(field):
+                if field == "ssh" and msg[field] != s.ssh:
+                    s.ssh_seen = False
                 setattr(s, field, msg[field])
-        if s.state != state:
-            log("key %X %s: %s -> %s (%s)" % (s.key, s.label, s.state, state, event))
-            s.state = state
+        s.last_event = time.monotonic()
+        if s.state != state or s.dark:
+            log("key %X %s: %s%s -> %s (%s)" % (s.key, s.label, s.state,
+                                                " (dark)" if s.dark else "", state, event))
+            s.state, s.dark = state, False
             self.push(s.key)
         self.save_status()
 
@@ -341,6 +355,56 @@ class Bridge:
                     self.free(s, "Claude process gone")
                 except PermissionError:
                     pass
+
+    def check_quiet(self, now):
+        """Turn off keys that have sat in a quiet state too long."""
+        if not cfg.LIGHTS_OFF_AFTER:
+            return
+        for s in list(self.sessions.values()):
+            if not s.dark and s.state in cfg.LIGHTS_OFF_STATES and \
+                    now - s.last_event >= cfg.LIGHTS_OFF_AFTER:
+                self.go_dark(s, "quiet for %d min" % ((now - s.last_event) // 60))
+
+    def check_tabs(self):
+        """Mac: turn off quiet Linux sessions whose SSH tab has been closed.
+        lsof can take a moment, so it runs in a thread; the main loop picks
+        up the answers in finish_tab_check()."""
+        if not IS_MAC or self._tab_results is not None:
+            return
+        todo = [(s, s.ssh) for s in self.sessions.values()
+                if not s.local and s.ssh and not s.dark]
+        if not todo:
+            return
+        results = []
+        self._tab_results = results
+
+        def work():
+            try:
+                for s, ssh in todo:
+                    results.append((s, ssh, ghostty.ssh_open(ssh)))
+            finally:
+                results.append(None)          # marks the check as finished
+        threading.Thread(target=work, daemon=True).start()
+
+    def finish_tab_check(self):
+        results = self._tab_results
+        if not results or results[-1] is not None:
+            return                            # none running, or not done yet
+        self._tab_results = None
+        for s, ssh, is_open in results[:-1]:
+            if self.sessions.get(s.id) is not s or s.ssh != ssh:
+                continue                      # freed or reconnected meanwhile
+            if is_open:
+                s.ssh_seen = True
+            elif is_open is False and s.ssh_seen and not s.dark and \
+                    s.state in cfg.LIGHTS_OFF_STATES:
+                self.go_dark(s, "its SSH tab was closed")
+
+    def go_dark(self, s, why):
+        log("key %X %s: %s, light off (%s)" % (s.key, s.label, s.state, why))
+        s.dark = True
+        self.push(s.key)
+        self.save_status()
 
     def save_status(self):
         data = {"updated": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -377,7 +441,12 @@ class Bridge:
                     self._next_ping = now + cfg.PING_EVERY
             if now >= self._next_alive:
                 self.check_alive()
+                self.check_quiet(now)
                 self._next_alive = now + cfg.ALIVE_EVERY
+            self.finish_tab_check()
+            if self.link and now >= self._next_tabs:
+                self.check_tabs()
+                self._next_tabs = now + cfg.TAB_CHECK_EVERY
 
             fds = ([self.listener] if self.listener else []) + \
                   ([self.link.fd] if self.link else [])
@@ -420,7 +489,8 @@ def show_status():
     for k in data["keys"]:
         where = "" if not k.get("host") or k["host"] == data.get("machine") \
             else " [%s]" % k["host"]
-        print("  key %s  %-5s %s%s  %s" % (k["key_label"], k["state"],
+        state = k["state"] + (" (off)" if k.get("dark") else "")
+        print("  key %s  %-11s %s%s  %s" % (k["key_label"], state,
                                            k["cwd"] or "?", where, k["tty"] or ""))
 
 

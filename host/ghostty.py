@@ -85,23 +85,21 @@ def focus(tty=None, cwd=None):
     return ok and out.startswith("focused"), out
 
 
-def tty_for_ssh(ssh_connection):
-    """Find the Mac tty of the `ssh` that a remote session came in through.
-
-    `ssh_connection` is the remote side's SSH_CONNECTION:
-    "client_ip client_port server_ip server_port". Returns (tty or None, how).
-    """
+def _ssh_conns(ssh_connection):
+    """The Mac's `ssh` connections to the server a remote session came in
+    through. Returns (client_port, [(pid, local_port)], None) or
+    (None, None, why not)."""
     try:
         _cip, cport, sip, sport = ssh_connection.split()
     except (AttributeError, ValueError):
-        return None, "no SSH details"
+        return None, None, "no SSH details"
     host = "[%s]" % sip if ":" in sip else sip
     try:
         out = subprocess.run(["lsof", "-nP", "-a", "-i", "TCP@%s:%s" % (host, sport),
                               "-sTCP:ESTABLISHED", "-c", "ssh", "-Fpn"],
                              capture_output=True, text=True, timeout=5).stdout
     except Exception as e:
-        return None, "lsof failed: %s" % e
+        return None, None, "lsof failed: %s" % e
     conns, pid = [], None             # [(pid, local_port)]
     for line in out.splitlines():
         if line.startswith("p"):
@@ -109,6 +107,32 @@ def tty_for_ssh(ssh_connection):
         elif line.startswith("n") and "->" in line and pid:
             local = line[1:].split("->")[0]
             conns.append((pid, local.rsplit(":", 1)[-1]))
+    return cport, conns, None
+
+
+def ssh_open(ssh_connection):
+    """Is the exact `ssh` this remote session came in through still open?
+
+    None if it can't be checked (no SSH details, lsof failed). If something
+    like NAT changes the port the server sees, no connection ever matches and
+    this is always False: only trust False after having seen True for it.
+    """
+    cport, conns, err = _ssh_conns(ssh_connection)
+    if err:
+        return None
+    return any(port == cport for _, port in conns)
+
+
+def tty_for_ssh(ssh_connection):
+    """Find the Mac tty of the `ssh` that a remote session came in through.
+
+    `ssh_connection` is the remote side's SSH_CONNECTION:
+    "client_ip client_port server_ip server_port". Returns (tty or None, how).
+    """
+    cport, conns, err = _ssh_conns(ssh_connection)
+    if err:
+        return None, err
+    sip, sport = ssh_connection.split()[2:]
     exact = [p for p, port in conns if port == cport]
     pids = sorted(set(p for p, _ in conns))
     if exact:

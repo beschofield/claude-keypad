@@ -22,6 +22,12 @@ ACK_STATES = {"done": "idle", "err": "idle"}
 # Long press = dismiss without jumping. This one also clears "need".
 LONG_PRESS_STATES = {"done": "idle", "need": "idle", "err": "idle"}
 
+# Quiet keys go dark after this many seconds with no hook events (the session
+# keeps its key and lights up again on its next event or key press).
+# None = never. Only these states go dark: "need", "work" and "err" stay lit.
+LIGHTS_OFF_AFTER = 30 * 60
+LIGHTS_OFF_STATES = ("idle", "done")
+
 # What a key press does: "ghostty" brings that session's Ghostty tab to the
 # front; None only logs it. (A T3 Code option can be added here later.)
 JUMP = "ghostty"
@@ -63,5 +69,7 @@ TUNNEL_KEY = _local("tunnel_key", None)
 
 PING_EVERY = 3        # seconds between heartbeats to the keypad
 ALIVE_EVERY = 15      # seconds between checks that each session's Claude still runs
+TAB_CHECK_EVERY = 60  # Mac: seconds between checks that a quiet Linux session's
+                      # SSH tab is still open (closed tab = its key goes dark)
 RECONNECT_EVERY = 2   # seconds between tries when the keypad is unplugged
 TUNNEL_RETRY = 10     # seconds before restarting an SSH tunnel that dropped
