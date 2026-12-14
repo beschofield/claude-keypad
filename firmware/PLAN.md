@@ -134,9 +134,40 @@ Tasks:
 2. **States and animations:** all six states, test them with a local script.
 3. **Serial protocol:** `S`/`B`/`PING` in, `P`/`L` out. Drive it by hand from a terminal.
 4. **Claude Code host bridge:** Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) tell a small host program which session changed. It gives each session a key and sends `S <key> <state>`. Hooks live in `~/.claude/settings.json`, so they apply to any Claude Code account signed in on this Mac, the work one included.
-5. **Jump to a Claude Code session:** `P <key>` brings up that session's terminal window or tab. Needs research into what each terminal app allows, e.g. AppleScript for Terminal or iTerm.
+5. **Jump to a Claude Code session in Ghostty:** `P <key>` brings that session's Ghostty tab to the front. See "Jumping to a session" below.
 6. **Wi-Fi transport** (phase 2).
 7. **T3 Code** (later): add a second host adapter for T3 Code. Firmware and protocol stay the same.
+
+## Jumping to a session (Ghostty)
+
+Claude Code sessions run in **Ghostty** (1.4.0 on this Mac). Ghostty has its own AppleScript commands (`macos-applescript` is on by default). Each `terminal` has `id`, `name`, `working directory`, `pid` and **`tty`**, and there's a `focus` command that brings a terminal's window and tab to the front.
+
+How it fits together:
+
+1. **Hook records the tty.** On `SessionStart`, the hook reads its `session_id` from stdin and finds the tty of the Claude Code process that started it (`ps -o tty= -p $PPID`, walking up the process tree if needed). It reports `session_id → tty` to the host bridge.
+2. **Bridge gives the session a key** and remembers its tty.
+3. **Key press → focus.** On `P <key>`, the bridge runs:
+   ```applescript
+   tell application "Ghostty"
+     focus (first terminal whose tty is "/dev/ttys003")
+   end tell
+   ```
+   It falls back to matching `working directory` if the tty isn't found.
+
+macOS asks once to let the bridge control Ghostty (Privacy & Security → Automation). Still to confirm: the exact format of Ghostty's `tty` value (with or without `/dev/`).
+
+## Testing with a personal Claude Code alongside work
+
+Claude Code reads its whole setup (login, settings, hooks) from `CLAUDE_CONFIG_DIR`, which defaults to `~/.claude`. Pointing it at a second folder gives a second, separate Claude Code with its own login, so the work one is untouched:
+
+```
+alias claude-personal='CLAUDE_CONFIG_DIR=~/.claude-personal claude'
+```
+
+- Run `claude-personal` in any Ghostty tab and sign in with the personal account once. Plain `claude` stays the work login.
+- During development, the keypad's hooks go in `~/.claude-personal/settings.json` only, so a broken hook can't affect work sessions.
+- `install.sh` takes the target folder, so the same script installs into `~/.claude-personal` now and `~/.claude` (work) when it's ready.
+- Run `/status` in each one to confirm which account it's using.
 
 ## Where it's built vs. where it runs
 
@@ -155,6 +186,5 @@ git clone https://github.com/beschofield/claude-keypad && ./claude-keypad/host/i
 - How should sessions map to keys: first free key, a fixed key per project, or user-assigned?
 - With more than 16 sessions, what happens: ignore the extras, or one key shows "more"?
 - Long press to dismiss: useful, or should every press just jump?
-- Where do the Claude Code sessions run: terminal app (which one?), the desktop app, or both? This decides how "jump to session" works.
 - Does the work account's admin push settings that turn hooks off? Nothing on this Mac does today, but an organization can also set this from the server. Test early with one hook.
 - Later, for T3 Code: what does it expose for (a) "session needs attention / finished" and (b) "open this session"?
