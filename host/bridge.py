@@ -87,8 +87,14 @@ class Tunnel:
                 "-o", "ControlMaster=no", "-o", "ControlPath=none", self.host]
 
     def tick(self, now):
+        """Keep the tunnel up. Returns True if it started or dropped."""
         if self.gave_up:
-            return
+            return False
+        was_up = self.proc is not None
+        self._tick(now)
+        return was_up != (self.proc is not None)
+
+    def _tick(self, now):
         if self.proc and self.proc.poll() is not None:
             err = (self.proc.stderr.read() or b"").decode(errors="replace").strip()
             last = err.splitlines()[-1] if err else ""
@@ -364,8 +370,8 @@ class Bridge:
             if self.link:
                 if not self.listener:
                     self._listen()
-                for t in self.tunnels:
-                    t.tick(now)
+                if any([t.tick(now) for t in self.tunnels]):
+                    self.save_status()
                 if now >= self._next_ping:
                     self.send("PING")
                     self._next_ping = now + cfg.PING_EVERY
