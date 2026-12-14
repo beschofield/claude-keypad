@@ -32,3 +32,25 @@ The keypad only knows Claude Code today, through its hooks. T3 Code would be a s
 
 - **Find out first:** what T3 Code exposes for (a) "a session needs attention" and "a session finished", and (b) "open this session". Hooks, a CLI, a local API or log files would all work.
 - **Then:** an adapter that turns those into the same events the bridge already takes (`UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`, sent to `127.0.0.1:47823`), and a `JUMP` option in `host/bridge_config.py` for opening a T3 session.
+
+## 5. Old idle keys stick around
+
+A session sat idle for about an hour. When it was picked back up it got a **new** key, and the old idle key stayed lit.
+
+- **Likely causes to check:** Linux sessions are never liveness-checked by the Mac bridge (`check_alive` only checks local pids), so a session that never sends `SessionEnd` (SSH dropped, tab closed, Claude killed) keeps its key forever. Resuming may also start a new `session_id`, so the bridge sees a different session.
+- **Look at:** the Mac log (`python3 host/autostart.py log`) around the time it was picked back up: does the new key have a different session id, and was there a `SessionEnd` for the old one?
+- **Possible fixes:** free a key when a new session arrives from the same SSH connection or tty; an idle timeout for remote sessions; or have the hook report its Claude pid so the Linux side can confirm liveness.
+
+## 6. Key presses while a session is working
+
+Pressing a key should always be safe: bring up the session's tab without changing its light. Right now, pressing a key while Claude is working (blue) makes it go white.
+
+- **Check:** whether the white is just the firmware's "held" feedback (`HELD_LEVEL` in `firmware/config.py`, drawn while the key is down) or a real state change in the bridge (`ACK_STATES` / `LONG_PRESS_STATES` in `host/bridge_config.py`).
+- **Decide:** which states a short press acknowledges (today `done` and `err` go to idle), whether `work` and `need` keep their light, and whether the held-white feedback should stay or be subtler.
+
+## 7. Pressing a key from another app didn't bring up the session
+
+With Chrome in front, pressing a green (`done`) key didn't bring up the Ghostty tab.
+
+- **First suspects:** since the bridge runs as a login service, macOS asks Python (not Ghostty) for permission to control Ghostty; check System Settings → Privacy & Security → Automation. Or the AppleScript selects the tab but doesn't bring Ghostty itself in front of other apps (`activate`).
+- **Look at:** the Mac log line for that key press (`focused-by-tty`, `no Ghostty tab found`, or an error), then try again with Ghostty in the background vs. in front.
