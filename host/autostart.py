@@ -22,6 +22,7 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRIDGE = os.path.join(HERE, "bridge.py")
@@ -90,16 +91,34 @@ def mac_install(dry):
     os.makedirs(os.path.dirname(MAC_PLIST), exist_ok=True)
     os.makedirs(HOME_DIR, mode=0o700, exist_ok=True)
     if mac_loaded():
-        run(["launchctl", "bootout", "%s/%s" % (mac_target(), LABEL)])
+        print("Stopping the running bridge first...")
+        mac_stop()
     with open(MAC_PLIST, "w") as f:
         f.write(data)
-    run(["launchctl", "bootstrap", mac_target(), MAC_PLIST], check=True)
-    print("Installed and started. It starts again at every login.")
+    # macOS sometimes refuses a bootstrap right after a bootout ("5:
+    # Input/output error") while it's still tearing the old one down. Retry.
+    for attempt in range(5):
+        p = run(["launchctl", "bootstrap", mac_target(), MAC_PLIST])
+        if p.returncode == 0 or mac_loaded():
+            print("Installed and started. It starts again at every login.")
+            return
+        time.sleep(1)
+    sys.exit("launchctl bootstrap failed: %s\nTry: launchctl bootstrap %s %s"
+             % ((p.stderr or p.stdout).strip(), mac_target(), MAC_PLIST))
+
+
+def mac_stop():
+    """Stop the service and wait until macOS has really unloaded it."""
+    run(["launchctl", "bootout", "%s/%s" % (mac_target(), LABEL)])
+    for _ in range(20):
+        if not mac_loaded():
+            return
+        time.sleep(0.25)
 
 
 def mac_uninstall():
     if mac_loaded():
-        run(["launchctl", "bootout", "%s/%s" % (mac_target(), LABEL)])
+        mac_stop()
         print("Stopped.")
     if os.path.exists(MAC_PLIST):
         os.remove(MAC_PLIST)
