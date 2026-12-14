@@ -138,6 +138,18 @@ Tasks:
 6. **Wi-Fi transport** (phase 2).
 7. **T3 Code** (later): add a second host adapter for T3 Code. Firmware and protocol stay the same.
 
+## Where it's built vs. where it runs
+
+It's built and planned in this personal setup and kept on the personal GitHub. The work Claude Code only *runs* it, which costs no work tokens: hooks are plain shell commands that Claude Code runs locally, with no model call.
+
+Setting it up on the work install should be one step:
+
+```
+git clone https://github.com/beschofield/claude-keypad && ./claude-keypad/host/install.sh
+```
+
+`install.sh` (milestone 4) will start the host bridge at login and merge the keypad hooks into `~/.claude/settings.json` without touching other settings. An `uninstall.sh` takes them back out.
+
 ## Open questions
 
 - How should sessions map to keys: first free key, a fixed key per project, or user-assigned?
