@@ -45,10 +45,14 @@ end run
 _LIST = r'''
 on run argv
     if application "Ghostty" is not running then return "ghostty-not-running"
+    -- Inside Ghostty's tell block, `tab` means a Ghostty tab, so make the
+    -- separator characters out here.
+    set sep to character id 9
+    set nl to character id 10
     set out to ""
     tell application "Ghostty"
         repeat with t in every terminal
-            set out to out & (tty of t) & tab & (pid of t) & linefeed
+            set out to out & (tty of t) & sep & (pid of t) & nl
         end repeat
     end tell
     return out
