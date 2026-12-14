@@ -56,6 +56,11 @@ def _local(key, default):
 # never end up in the repo:   {"tunnels": ["me@server"]}
 TUNNELS = _local("tunnels", [])
 
+# Optional private key used only for the tunnels (see host/README.md for a
+# key that can open this one tunnel and nothing else):
+#   {"tunnels": [...], "tunnel_key": "~/.ssh/claude_keypad_tunnel"}
+TUNNEL_KEY = _local("tunnel_key", None)
+
 PING_EVERY = 3        # seconds between heartbeats to the keypad
 ALIVE_EVERY = 15      # seconds between checks that each session's Claude still runs
 RECONNECT_EVERY = 2   # seconds between tries when the keypad is unplugged

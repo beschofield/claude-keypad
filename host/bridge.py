@@ -74,19 +74,33 @@ class Tunnel:
         self.host = host
         self.proc = None
         self.next_try = 0
+        self.gave_up = False
 
     def cmd(self):
         fwd = "127.0.0.1:%d:127.0.0.1:%d" % (cfg.PORT, cfg.PORT)
-        return ["ssh", "-N", "-T", "-R", fwd,
+        key = []
+        if cfg.TUNNEL_KEY:
+            key = ["-i", os.path.expanduser(cfg.TUNNEL_KEY), "-o", "IdentitiesOnly=yes"]
+        return ["ssh", "-N", "-T", "-R", fwd, *key,
                 "-o", "ExitOnForwardFailure=yes", "-o", "BatchMode=yes",
                 "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
                 "-o", "ControlMaster=no", "-o", "ControlPath=none", self.host]
 
     def tick(self, now):
+        if self.gave_up:
+            return
         if self.proc and self.proc.poll() is not None:
             err = (self.proc.stderr.read() or b"").decode(errors="replace").strip()
-            log("tunnel to %s dropped%s" % (self.host, ": " + err.splitlines()[-1] if err else ""))
+            last = err.splitlines()[-1] if err else ""
+            log("tunnel to %s dropped%s" % (self.host, ": " + last if last else ""))
             self.proc = None
+            if "Permission denied" in err or "Host key verification failed" in err:
+                # Retrying can't fix this, and repeated failed logins can get
+                # this Mac blocked by the server. Stop until the bridge restarts.
+                log("tunnel to %s: login refused, not retrying. Set up the tunnel key "
+                    "(host/README.md), then restart the bridge." % self.host)
+                self.gave_up = True
+                return
             self.next_try = now + cfg.TUNNEL_RETRY
         if not self.proc and now >= self.next_try:
             self.proc = subprocess.Popen(self.cmd(), stdin=subprocess.DEVNULL,
@@ -103,6 +117,7 @@ class Tunnel:
             log("tunnel to %s closed" % self.host)
         self.proc = None
         self.next_try = 0
+        self.gave_up = False     # replugging the keypad gives it one more try
 
 
 class Bridge:

@@ -8,7 +8,25 @@ The same files run on the Mac and on the Linux desktop. The bridge runs on which
 {"tunnels": ["me@server"]}
 ```
 
-The tunnel can't type a password, so that host must accept your SSH key. Run the bridge with `--no-tunnels` to never open them. See "Two machines" in [../firmware/PLAN.md](../firmware/PLAN.md).
+The tunnel can't type a password, so it needs a key. Run the bridge with `--no-tunnels` to never open tunnels. If a login is refused, the bridge tries once, logs why, and stops until it's restarted (repeated failed logins can get a Mac blocked).
+
+### A key that can only open this tunnel
+
+A dedicated key with no passphrase, restricted on the server so it can't open a shell, run commands, or forward anything except `127.0.0.1:47823`. If it leaked, all it would allow is sending key-light messages. Your normal login is unchanged.
+
+1. On the Mac, make the key:
+   ```
+   ssh-keygen -t ed25519 -N "" -C "claude-keypad tunnel" -f ~/.ssh/claude_keypad_tunnel
+   ```
+2. Add it to the server, with its restrictions (asks your password once):
+   ```
+   ssh me@server 'umask 077; mkdir -p ~/.ssh; read -r key; echo "restrict,port-forwarding,permitlisten=\"127.0.0.1:47823\",command=\"/bin/false\" $key" >> ~/.ssh/authorized_keys' < ~/.ssh/claude_keypad_tunnel.pub
+   ```
+3. Point the bridge at it in `~/.claude-keypad/config.json`:
+   ```
+   {"tunnels": ["me@server"], "tunnel_key": "~/.ssh/claude_keypad_tunnel"}
+   ```
+4. Restart the bridge. To remove the key later, delete its line (ending in `claude-keypad tunnel`) from `~/.ssh/authorized_keys` on the server. See "Two machines" in [../firmware/PLAN.md](../firmware/PLAN.md).
 
 On Linux, your user needs to be in the `dialout` group to use the keypad's serial port.
 
