@@ -18,4 +18,4 @@ mpremote cp keypad.py : + run hello.py
 
 Keys light one at a time in order 0–15, then show a rainbow. Pressing a key turns it white and prints its number. Ctrl-C stops it.
 
-Check: does key 0 light at the top-left with the Pico's USB port where you expect? Write the orientation down in PLAN.md.
+Key numbers match the hex labels on the pad. With the USB cable on the left, key 0 is top-left.

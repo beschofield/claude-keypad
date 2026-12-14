@@ -1,6 +1,6 @@
 # Firmware plan
 
-Status: draft, 2026-12-14. Nothing built yet.
+Status: milestone 1 done (2026-12-14): hardware confirmed working.
 
 ## Hardware
 
@@ -68,7 +68,7 @@ A `need` should beat everything else visually, since it's the reason the pad exi
 
 ## Protocol
 
-Line-based ASCII so you can test it by hand from a terminal. One message per line, `\n`-terminated. Keys are numbered 0–15, starting top-left and reading across (confirm which way is "up" once it's in hand).
+Line-based ASCII so you can test it by hand from a terminal. One message per line, `\n`-terminated. Keys are numbered 0–15 and match the hex labels on the pad (0–F). With the Pico's USB cable on the left, the left column is 0, 4, 8, C, so key 0 is top-left and numbers read across (confirmed on hardware 2026-12-14).
 
 Host → keypad:
 
@@ -130,7 +130,7 @@ Tasks:
 
 ## Milestones
 
-1. **Hello hardware:** flash MicroPython on the Pico 2 W, light all 16 keys, print key numbers when pressed. This confirms the pin map and the key numbering.
+1. ✅ **Hello hardware:** flash MicroPython on the Pico 2 W, light all 16 keys, print key numbers when pressed. This confirms the pin map and the key numbering.
 2. **States and animations:** all six states, test them with a local script.
 3. **Serial protocol:** `S`/`B`/`PING` in, `P`/`L` out. Drive it by hand from a terminal.
 4. **Claude Code host bridge:** Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) tell a small host program which session changed. It gives each session a key and sends `S <key> <state>`. Hooks live in `~/.claude/settings.json`, so they apply to any Claude Code account signed in on this Mac, the work one included.

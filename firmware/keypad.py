@@ -2,8 +2,9 @@
 # Pin map from Pimoroni's pico_rgb_keypad driver. Works on Pico 2 W (none of
 # these pins are used by the Wi-Fi chip).
 #
-# Key / LED index: 0 = top-left, reading across, 15 = bottom-right
-# (confirm orientation on real hardware in milestone 1).
+# Key / LED index matches the hex labels on the pad (0-F). With the USB cable
+# on the left: 0 = top-left, reading across, 15 = bottom-right. The left
+# column is 0, 4, 8, C. Confirmed on hardware 2026-12-14.
 
 from machine import Pin, SPI, I2C
 
