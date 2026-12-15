@@ -168,6 +168,11 @@ def main():
            "cwd": data.get("cwd"),
            "host": os.environ.get("KEYPAD_TEST_HOST") or socket.gethostname(),
            "ssh": os.environ.get("SSH_CONNECTION")}
+    tool = data.get("tool_name") or ""
+    if event == "PostToolUse" and tool.endswith(tuple(cfg.WAIT_TOOLS)):
+        # Claude is about to wait on background work (see WAIT_TOOLS).
+        tool_input = data.get("tool_input") or {}
+        msg["waiting"] = tool_input.get("waiting") is not False
     if event in _FIND_TTY:
         claude_pid = os.getppid()
         if os.path.isdir("/proc/self"):

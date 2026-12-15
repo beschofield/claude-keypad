@@ -54,6 +54,7 @@ class Session:
         self.ssh = None
         self.app = None          # "t3code" if T3 Code started this Claude
         self.t3 = None           # its T3 thread, "<env>/<thread>", from the hook
+        self.waiting = False     # this turn asked to wait on background work
         self.last_event = time.monotonic()
         self.dark = False        # quiet too long or its tab closed: light off
         self.ssh_seen = False    # its SSH connection has been found on this Mac
@@ -74,7 +75,7 @@ class Session:
                 "dark": self.dark,
                 "session": self.id, "host": self.host, "cwd": self.cwd,
                 "tty": self.tty, "pid": self.pid, "ssh": self.ssh, "app": self.app,
-                "t3": self.t3}
+                "t3": self.t3, "waiting": self.waiting}
 
 
 class Tunnel:
@@ -231,6 +232,7 @@ class Bridge:
         else:
             log("key %X long press -> dismiss %s" % (key, s.label))
             new = cfg.LONG_PRESS_STATES.get(s.state)
+            s.waiting = False
         if new and new != s.state:
             s.state, changed = new, True
         if changed:
@@ -347,6 +349,15 @@ class Bridge:
                 if field == "ssh" and msg[field] != s.ssh:
                     s.ssh_seen = False
                 setattr(s, field, msg[field])
+        # Waiting on background work: a new turn (any event while the session
+        # isn't mid-turn) forgets an old wait; the wait tool sets one; and a
+        # turn that ends while waiting shows WAIT_STATE instead of "done".
+        if event != "Stop" and s.state not in ("work", "need"):
+            s.waiting = False
+        if "waiting" in msg:
+            s.waiting = bool(msg["waiting"])
+        if state == "done" and s.waiting:
+            state = cfg.WAIT_STATE
         s.last_event = time.monotonic()
         if s.state != state or s.dark:
             log("key %X %s: %s%s -> %s (%s)" % (s.key, s.label, s.state,

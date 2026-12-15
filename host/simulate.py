@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pretend to be Claude Code: run hook.py with fake events, no Claude needed.
 
-    python3 host/simulate.py          three fake sessions go through their states
+    python3 host/simulate.py          four fake sessions go through their states
     python3 host/simulate.py --fast   same, quicker
     python3 host/simulate.py --end    end the fake sessions (frees their keys)
 
@@ -19,12 +19,17 @@ HOOK = os.path.join(HERE, "hook.py")
 
 SESSIONS = {"sim-aaaa-1111": "/tmp/project-alpha",
             "sim-bbbb-2222": "/tmp/project-beta",
-            "sim-cccc-3333": "/tmp/project-gamma"}
+            "sim-cccc-3333": "/tmp/project-gamma",
+            "sim-dddd-4444": "/tmp/project-delta"}
+
+WAIT = {"tool_name": "mcp__t3-code__t3_background_wait",
+        "tool_input": {"taskIds": ["sim-task"]}}
 
 SCRIPT = [
     ("sim-aaaa-1111", "SessionStart"),
     ("sim-bbbb-2222", "SessionStart"),
     ("sim-cccc-3333", "SessionStart"),
+    ("sim-dddd-4444", "UserPromptSubmit"),
     ("sim-aaaa-1111", "UserPromptSubmit"),
     ("sim-bbbb-2222", "UserPromptSubmit"),
     ("sim-aaaa-1111", "Notification"),     # alpha asks for permission
@@ -32,12 +37,15 @@ SCRIPT = [
     ("sim-bbbb-2222", "Stop"),             # beta finishes
     ("sim-aaaa-1111", "PostToolUse"),      # alpha's permission answered
     ("sim-cccc-3333", "StopFailure"),      # gamma hits an error
+    ("sim-dddd-4444", "PostToolUse", WAIT),  # delta starts waiting on a build
+    ("sim-dddd-4444", "Stop"),             # delta's turn ends: it pings (wait)
     ("sim-aaaa-1111", "Stop"),             # alpha finishes
 ]
 
 
-def fire(sid, event):
-    payload = {"session_id": sid, "hook_event_name": event, "cwd": SESSIONS[sid]}
+def fire(sid, event, extra=None):
+    payload = {"session_id": sid, "hook_event_name": event, "cwd": SESSIONS[sid],
+               **(extra or {})}
     env = dict(os.environ)
     if "--remote" in sys.argv:
         # Look like a session SSH'd in from elsewhere (fake address, so
@@ -59,8 +67,8 @@ def main(argv):
         return 0
     pause = 0.6 if "--fast" in argv else 2.0
     times = []
-    for sid, event in SCRIPT:
-        times.append(fire(sid, event))
+    for sid, event, *extra in SCRIPT:
+        times.append(fire(sid, event, *extra))
         time.sleep(pause)
     print("slowest hook call: %.0f ms" % max(times))
     return 0

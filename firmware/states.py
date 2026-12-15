@@ -6,11 +6,11 @@
 #
 # Fields (all optional except color/anim):
 #   color  (r, g, b), each 0-255
-#   anim   "off" | "solid" | "pulse" | "breathe" | "blink"   (see anim.py)
-#   speed  seconds per cycle for pulse / breathe / blink        (default 2.0)
+#   anim   "off" | "solid" | "pulse" | "breathe" | "blink" | "ping"   (see anim.py)
+#   speed  seconds per cycle for pulse / breathe / blink / ping (default 2.0)
 #   level  brightness for this state, 0.0-1.0                   (default 1.0)
 #   low    darkest point of pulse / breathe / blink, 0.0-1.0
-#          (defaults: pulse 0.35, breathe 0.03, blink 0.0)
+#          (defaults: pulse 0.35, breathe 0.03, blink 0.0, ping 0.04)
 #   then   ("other_state", seconds): switch to another state after a while
 #
 # After editing, copy it to the Pico:   mpremote cp states.py :
@@ -29,6 +29,11 @@ STATES = {
     # needs your input or a permission: the brightest thing on the pad.
     # Raise `speed` to slow the breathing down.
     "need": dict(color=(255, 120, 0),   anim="breathe", speed=1.4, level=1.0),
+
+    # turn over, but Claude is waiting on background work (a build, a deploy)
+    # and will carry on by itself when it ends: a slow sonar ping.
+    # Lower `speed` to ping more often.
+    "wait": dict(color=(0, 200, 170),   anim="ping",    speed=3.0, level=0.5),
 
     # finished, not looked at yet; fades back to idle after 10 minutes
     "done": dict(color=(0, 255, 40),    anim="solid",   level=0.5,

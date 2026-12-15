@@ -16,11 +16,20 @@ EVENT_STATES = {
     "SessionEnd":       None,
 }
 
+# A turn that ends while Claude waits on background work shows "wait" instead
+# of "done", until Claude picks up again by itself. These tools mark the wait
+# (matched on the end of the tool name, so MCP tools match by their own name):
+#   t3_background_wait  T3 Code: "keep this thread in Working while background
+#                       work runs" (waiting=false clears it)
+#   ScheduleWakeup      Claude Code's own "wake me up later" (/loop)
+WAIT_TOOLS = ("t3_background_wait", "ScheduleWakeup")
+WAIT_STATE = "wait"
+
 # Pressing a key (to jump to its session) moves it from the left state to the
 # right one, since you've now seen it. "need" stays until Claude moves on.
 ACK_STATES = {"done": "idle", "err": "idle"}
 # Long press = dismiss without jumping. This one also clears "need".
-LONG_PRESS_STATES = {"done": "idle", "need": "idle", "err": "idle"}
+LONG_PRESS_STATES = {"done": "idle", "need": "idle", "err": "idle", "wait": "idle"}
 
 # Quiet keys go dark after this many seconds with no hook events (the session
 # keeps its key and lights up again on its next event or key press).

@@ -15,6 +15,15 @@ def _wave(t, speed):
     return 0.5 - 0.5 * math.cos(TWO_PI * t / speed)
 
 
+def _ping(t, speed):
+    """A quick soft flash at the start of each cycle that fades away, like
+    sonar: dark for most of the cycle."""
+    p = (t % speed) / speed
+    if p < 0.06:
+        return p / 0.06
+    return math.exp(-(p - 0.06) * 9)
+
+
 # Each takes (t, speed, low): `low` is the darkest point of the cycle, 0-1.
 ANIMS = {
     "off":     lambda t, s, lo: 0.0,
@@ -22,10 +31,11 @@ ANIMS = {
     "pulse":   lambda t, s, lo: lo + (1 - lo) * _wave(t, s),
     "breathe": lambda t, s, lo: lo + (1 - lo) * _wave(t, s),
     "blink":   lambda t, s, lo: 1.0 if (t % s) < s / 2 else lo,
+    "ping":    lambda t, s, lo: lo + (1 - lo) * _ping(t, s),
 }
 
 # Default darkest point per animation, used when a state has no `low`.
-DEFAULT_LOW = {"pulse": 0.35, "breathe": 0.03, "blink": 0.0}
+DEFAULT_LOW = {"pulse": 0.35, "breathe": 0.03, "blink": 0.0, "ping": 0.04}
 
 GAMMA = 2.2   # makes fades look even to the eye
 

@@ -29,6 +29,14 @@ Working (2026-12-14). No separate adapter was needed:
 - **Still to check:** a permission prompt: T3 answers those through the SDK, so the `Notification` hook (amber) may not fire. If it doesn't, T3 sessions won't show `need`.
 - **Also watch:** whether T3 stops Claude between turns. If a `SessionEnd` arrives after each turn, T3 keys get freed when they finish instead of staying green. T3 sessions aren't pid-checked for the same reason, so a thread T3 never ends only goes dark after 30 minutes.
 
+## 3b. Check the "wait" light
+
+Done in code (2026-12-14), not yet seen on the real pad. When Claude ends a turn while waiting on background work, its key shows `wait` (a slow teal ping) instead of green, until Claude picks up again by itself. The hook spots the wait from the tool Claude calls: T3 Code's `t3_background_wait` (T3 tells Claude to call it before ending a turn that waits on a build or Monitor), or Claude Code's `ScheduleWakeup`. See `WAIT_TOOLS` in `host/bridge_config.py` and `"wait"` in `firmware/states.py`.
+
+- **Check:** a T3 thread that says it's watching something and will report back should ping, then go blue when it wakes up and green when it's done. `python3 host/simulate.py` shows the ping on a fake session (`project-delta`).
+- **If it stays green:** Claude didn't call the wait tool that turn (T3 asks it to, but it's up to Claude). The bridge log shows `work -> wait (Stop)` when it did.
+- **If it pings forever:** the wake-up never came. A long press dismisses it.
+
 ## 4. Old idle keys stick around
 
 A session sat idle for about an hour. When it was picked back up it got a **new** key, and the old idle key stayed lit.
