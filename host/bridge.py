@@ -9,7 +9,8 @@
     keypad restarts. Unplug it and the bridge lets go of the port and tunnels,
     so the other machine's bridge can take over.
   * Key presses come back here. On the Mac a press brings that session's
-    Ghostty tab to the front, including tabs SSH'd into Linux.
+    Ghostty tab to the front, including tabs SSH'd into Linux, or opens its
+    thread in T3 Code for sessions T3 Code started.
 
     python3 host/bridge.py                run (Ctrl-C to stop)
     python3 host/bridge.py --no-tunnels   run, but never open SSH tunnels
@@ -29,6 +30,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bridge_config as cfg          # noqa: E402
 import ghostty                       # noqa: E402
+import t3code                        # noqa: E402
 from keypad import Link              # noqa: E402
 
 NUM_KEYS = 16
@@ -50,6 +52,7 @@ class Session:
         self.pid = None
         self.host = None
         self.ssh = None
+        self.app = None          # "t3code" if T3 Code started this Claude
         self.last_event = time.monotonic()
         self.dark = False        # quiet too long or its tab closed: light off
         self.ssh_seen = False    # its SSH connection has been found on this Mac
@@ -62,13 +65,14 @@ class Session:
     def label(self):
         name = os.path.basename(self.cwd.rstrip("/")) if self.cwd else "?"
         where = "" if self.local else " on %s" % self.host
-        return "%s%s (%s)" % (name, where, self.id[:8])
+        app = " in T3 Code" if self.app == "t3code" else ""
+        return "%s%s%s (%s)" % (name, app, where, self.id[:8])
 
     def as_dict(self):
         return {"key": self.key, "key_label": "%X" % self.key, "state": self.state,
                 "dark": self.dark,
                 "session": self.id, "host": self.host, "cwd": self.cwd,
-                "tty": self.tty, "pid": self.pid, "ssh": self.ssh}
+                "tty": self.tty, "pid": self.pid, "ssh": self.ssh, "app": self.app}
 
 
 class Tunnel:
@@ -232,6 +236,12 @@ class Bridge:
             self.save_status()
 
     def jump(self, key, s):
+        if not cfg.JUMP:
+            log("key %X pressed: %s" % (key, s.label))
+            return
+        if s.app == "t3code":
+            self.jump_t3(key, s)
+            return
         if cfg.JUMP != "ghostty":
             log("key %X pressed: %s" % (key, s.label))
             return
@@ -254,6 +264,17 @@ class Bridge:
                 return
             ok, what = ghostty.focus(tty, s.cwd if s.local else None)
             log("key %X -> %s: %s (%s, %s)" % (key, s.label, what, how, tty))
+        threading.Thread(target=work, daemon=True).start()
+
+    def jump_t3(self, key, s):
+        if not IS_MAC or not s.local:
+            log("key %X pressed: %s (can only open T3 Code threads on the Mac, "
+                "for sessions running there)" % (key, s.label))
+            return
+
+        def work():
+            ok, what = t3code.open_thread(s.id)
+            log("key %X -> %s: %s" % (key, s.label, what))
         threading.Thread(target=work, daemon=True).start()
 
     # ---- hook events -------------------------------------------------------
@@ -315,7 +336,7 @@ class Bridge:
             s = self.add(sid)
             if not s:
                 return
-        for field in ("cwd", "tty", "pid", "host", "ssh"):
+        for field in ("cwd", "tty", "pid", "host", "ssh", "app"):
             if msg.get(field):
                 if field == "ssh" and msg[field] != s.ssh:
                     s.ssh_seen = False
@@ -491,7 +512,9 @@ def show_status():
             else " [%s]" % k["host"]
         state = k["state"] + (" (off)" if k.get("dark") else "")
         print("  key %s  %-11s %s%s  %s" % (k["key_label"], state,
-                                           k["cwd"] or "?", where, k["tty"] or ""))
+                                           k["cwd"] or "?", where,
+                                           "T3 Code" if k.get("app") == "t3code"
+                                           else k["tty"] or ""))
 
 
 def main(argv):

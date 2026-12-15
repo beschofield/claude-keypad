@@ -9,7 +9,7 @@ Each of the 16 keys has its own RGB LED and maps to one Claude session:
 
 ## Orchestrator
 
-The first target is **T3 Code**. If that doesn't work out, the host side may switch to a different orchestrator, so the host integration is kept separate from the Pico firmware.
+Claude Code sessions light keys through its hooks, whether they run in Ghostty (on the Mac or over SSH on Linux) or in **T3 Code**. A press brings up the Ghostty tab, or opens the thread in T3 Code. The host integration is kept separate from the Pico firmware, so other orchestrators can be added later.
 
 ## Status
 

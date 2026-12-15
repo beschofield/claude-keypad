@@ -29,7 +29,8 @@ LIGHTS_OFF_AFTER = 30 * 60
 LIGHTS_OFF_STATES = ("idle", "done")
 
 # What a key press does: "ghostty" brings that session's Ghostty tab to the
-# front; None only logs it. (A T3 Code option can be added here later.)
+# front; None only logs it. Sessions started by T3 Code always open their
+# thread in T3 Code instead (unless JUMP is None).
 JUMP = "ghostty"
 
 # Keys handed out to new sessions, in this order (0 = top-left).
@@ -66,6 +67,10 @@ TUNNELS = _local("tunnels", [])
 # key that can open this one tunnel and nothing else):
 #   {"tunnels": [...], "tunnel_key": "~/.ssh/claude_keypad_tunnel"}
 TUNNEL_KEY = _local("tunnel_key", None)
+
+# T3 Code's data folder, if not the default ~/.t3 (or $T3CODE_HOME):
+#   {"t3_home": "~/somewhere/else"}
+T3_HOME = _local("t3_home", None)
 
 PING_EVERY = 3        # seconds between heartbeats to the keypad
 ALIVE_EVERY = 15      # seconds between checks that each session's Claude still runs

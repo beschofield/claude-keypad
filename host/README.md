@@ -37,6 +37,7 @@ On Linux, your user needs to be in the `dialout` group to use the keypad's seria
 | `hook.py` | What Claude Code runs on each event. Silent, always exits 0, under 80 ms, does nothing if the bridge isn't running. Sends the session's SSH connection (from its own environment, or on Linux from a parent process via `/proc`) so the Mac can find its tab. |
 | `install.py` | Adds/removes the hooks. `--dry-run` first; makes a dated backup; `--uninstall` to remove; `--settings FILE` to target one project. |
 | `ghostty.py` | Mac only. Finds the Mac tab behind an SSH session (`lsof`) and brings a Ghostty terminal to the front by its tty. Only lists tty/pid and calls `focus`: never types into a terminal or reads titles. |
+| `t3code.py` | Mac only. For sessions T3 Code started: looks up the session's T3 thread in T3's data folder (read-only, thread ids only) and opens it with a `t3code://threads/...` link. |
 | `check.py` | Quick checks for a new machine (Mac or Linux), run in a plain tab: Ghostty focus, SSH-session-to-Mac-tab lookup, serial port. Prints a report to paste back. |
 | `autostart.py` | Starts the bridge at login: a LaunchAgent on the Mac, a systemd user service on Linux. `install --dry-run`, `install`, `status`, `log`, `uninstall`. |
 | `simulate.py` | Fake Claude sessions for testing without Claude. |
@@ -90,4 +91,6 @@ tail ~/.claude-keypad/hook-debug.log   # one line per prompt
 rm ~/.claude-keypad/debug              # turn off
 ```
 
-Each line shows the SSH connection and where it came from, Claude's pid and terminal, the process chain (program names only) and how long the hook took (`ms`). The hook has a 5-second limit, so if a session start hangs longer than that, it's another hook: `/hooks` in that session lists them.
+For a T3 Code session, `no T3 thread for this session` means T3's data folder (`~/.t3`, or `t3_home` in `~/.claude-keypad/config.json`) has no thread for that Claude session id.
+
+Each line shows the SSH connection and where it came from, Claude's pid and terminal, which app started Claude (`app`), the process chain (program names only) and how long the hook took (`ms`). The hook has a 5-second limit, so if a session start hangs longer than that, it's another hook: `/hooks` in that session lists them.

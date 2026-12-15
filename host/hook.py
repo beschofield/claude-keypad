@@ -101,6 +101,19 @@ def _claude_process(chain):
     return None, tty_seen
 
 
+def _launched_by(chain):
+    """Which app started this Claude, from the processes above it: "t3code"
+    for T3 Code (its server runs Claude through the Agent SDK), else None."""
+    above = False
+    for _pid, _tty, args in chain:
+        a = args.lower()
+        if above and ("t3 code" in a or "/.t3/" in a or "t3code" in a):
+            return "t3code"
+        if _is_claude(args):
+            above = True
+    return None
+
+
 def _ssh_from_ancestors(chain):
     """SSH_CONNECTION from the nearest parent process that has it (Linux only,
     via /proc). For when Claude Code doesn't pass it on to its hooks."""
@@ -128,6 +141,7 @@ def _debug(msg, chain, ssh_from):
             "ms": round((time.monotonic() - _T0) * 1000, 1),
             "session": (msg["session"] or "")[:8], "ssh": msg.get("ssh"),
             "ssh_from": ssh_from, "pid": msg.get("pid"), "tty": msg.get("tty"),
+            "app": msg.get("app"),
             "chain": names}
     with open(os.path.join(home, "hook-debug.log"), "a") as f:
         f.write(json.dumps(line) + "\n")
@@ -168,6 +182,11 @@ def main():
                 os.dup2(devnull, fd)
             chain = _ancestors(claude_pid)
         msg["pid"], msg["tty"] = _claude_process(chain)
+        msg["app"] = _launched_by(chain)
+        if msg["app"] == "t3code":
+            # T3 may stop and restart Claude between turns; a gone pid
+            # mustn't free the key. SessionEnd still does.
+            msg["pid"] = None
         ssh_from = "hook env" if msg["ssh"] else None
         if not msg["ssh"]:
             msg["ssh"] = _ssh_from_ancestors(chain)
