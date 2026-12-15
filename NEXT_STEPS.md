@@ -1,6 +1,6 @@
 # Next steps
 
-What's left after the 2026-12-14 setup. Everything else in [firmware/PLAN.md](firmware/PLAN.md) is done and running: the keypad on the Mac, the bridge starting at login on both machines, Linux Claude sessions lighting keys through the SSH tunnel (amber for permission prompts included), and key presses bringing up their Mac Ghostty tab.
+What's left after the 2026-12-14 setup. Everything else in [firmware/PLAN.md](firmware/PLAN.md) is done and running: the keypad on the Mac, the bridge starting at login on both machines, Linux Claude sessions lighting keys through the SSH tunnel (amber for permission prompts included), and key presses bringing up their Mac Ghostty tab, even from another app.
 
 ## 1. Linux USB access (before the keypad is first plugged into Linux)
 
@@ -33,7 +33,7 @@ A session sat idle for about an hour. When it was picked back up it got a **new*
 - **Likely causes to check:** Linux sessions are never liveness-checked by the Mac bridge (`check_alive` only checks local pids), so a session that never sends `SessionEnd` (SSH dropped, tab closed, Claude killed) keeps its key forever. Resuming may also start a new `session_id`, so the bridge sees a different session.
 - **Look at:** the Mac log (`python3 host/autostart.py log`) around the time it was picked back up: does the new key have a different session id, and was there a `SessionEnd` for the old one?
 - **Possible fixes:** free a key when a new session arrives from the same SSH connection or tty; or have the hook report its Claude pid so the Linux side can confirm liveness.
-- **Partly covered by item 7:** stuck keys now go dark after 30 minutes, or sooner once their SSH tab is closed. They still hold their key, so 16 stuck sessions would still fill the pad.
+- **Partly covered by item 6:** stuck keys now go dark after 30 minutes, or sooner once their SSH tab is closed. They still hold their key, so 16 stuck sessions would still fill the pad.
 
 ## 5. Key presses while a session is working
 
@@ -42,17 +42,7 @@ Pressing a key should always be safe: bring up the session's tab without changin
 - **Check:** whether the white is just the firmware's "held" feedback (`HELD_LEVEL` in `firmware/config.py`, drawn while the key is down) or a real state change in the bridge (`ACK_STATES` / `LONG_PRESS_STATES` in `host/bridge_config.py`).
 - **Decide:** which states a short press acknowledges (today `done` and `err` go to idle), whether `work` and `need` keep their light, and whether the held-white feedback should stay or be subtler.
 
-## 6. Some Linux sessions don't jump to their Ghostty tab
-
-Pressing a key should bring that session's Mac Ghostty tab to the front, even from another app. One session did this reliably, but every press on the others logged `no Ghostty tab found (no SSH details)`: those sessions' hooks arrived with no `SSH_CONNECTION`, no terminal and no Claude pid, so the bridge never knew which tab to bring up. It wasn't macOS refusing to switch apps.
-
-- **Found so far:** with debug on, a new session's hook did have `SSH_CONNECTION`, but its process lookup came back empty (`"chain": []`). The lookup ran in a background copy of the hook after the hook exited, by which time the process it started from was gone. That session also hung for about 30 seconds on its SessionStart hook; not yet known whether the keypad hook caused it.
-- **Changed:** on Linux the hook now reads `/proc` directly before it exits (no background copy, no `ps`), looks further up the process tree for Claude, and, if its own environment has no `SSH_CONNECTION`, reads it from a parent process. The debug log now records how long the hook took (`ms`).
-- **To try on Linux:** `git pull`, then `touch ~/.claude-keypad/debug` and start a Claude session over SSH the usual way. The hook runs from the repo, so no reinstall is needed. Each prompt adds a line to `~/.claude-keypad/hook-debug.log` showing what it found (program names only) and where the SSH details came from. Then press the key from another Mac app.
-- **If a session start hangs again:** check the `ms` on its SessionStart line. A few ms means the keypad hook isn't the cause; look at the session's other hooks (`/hooks`).
-- **If `ssh` is still null there:** no parent process has it. The chain in the log shows what started Claude, which says where it lost the SSH environment. When done, `rm ~/.claude-keypad/debug`.
-
-## 7. Check that quiet keys go dark
+## 6. Check that quiet keys go dark
 
 Done in code, not yet seen on the real pad. Idle and done keys now go dark after 30 minutes with no events (`LIGHTS_OFF_AFTER` in `host/bridge_config.py`). The session keeps its key, and it lights again on its next event or when you press it. On the Mac, a quiet Linux session whose SSH tab has been closed goes dark at the next check, within a minute (`TAB_CHECK_EVERY`). `need`, `work` and `err` stay lit.
 

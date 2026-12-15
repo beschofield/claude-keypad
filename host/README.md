@@ -33,8 +33,8 @@ On Linux, your user needs to be in the `dialout` group to use the keypad's seria
 | File | What it does |
 |---|---|
 | `bridge.py` | Keeps the keypad connected, gives each Claude session a key, handles key presses. `python3 host/bridge.py` to run, `python3 host/bridge.py status` to see which session is on which key. |
-| `bridge_config.py` | **Edit this** to change which Claude Code event sets which state. |
-| `hook.py` | What Claude Code runs on each event. Silent, always exits 0, under 80 ms, does nothing if the bridge isn't running. |
+| `bridge_config.py` | **Edit this** to change which Claude Code event sets which state, and when quiet keys go dark (`LIGHTS_OFF_AFTER`, 30 minutes). |
+| `hook.py` | What Claude Code runs on each event. Silent, always exits 0, under 80 ms, does nothing if the bridge isn't running. Sends the session's SSH connection (from its own environment, or on Linux from a parent process via `/proc`) so the Mac can find its tab. |
 | `install.py` | Adds/removes the hooks. `--dry-run` first; makes a dated backup; `--uninstall` to remove; `--settings FILE` to target one project. |
 | `ghostty.py` | Mac only. Finds the Mac tab behind an SSH session (`lsof`) and brings a Ghostty terminal to the front by its tty. Only lists tty/pid and calls `focus`: never types into a terminal or reads titles. |
 | `check.py` | Quick checks for a new machine (Mac or Linux), run in a plain tab: Ghostty focus, SSH-session-to-Mac-tab lookup, serial port. Prints a report to paste back. |
@@ -79,3 +79,15 @@ python3 host/autostart.py log
 ```
 
 Stop a bridge you started by hand first: only one bridge can use the keypad. The bridge only uses a device that answers as the keypad, and only listens for hooks while the keypad is plugged in, so it's safe to leave running on both machines. On the Mac, the first key press after this asks again for permission to control Ghostty, because the request now comes from Python rather than Ghostty.
+
+## When a key press doesn't bring up its tab
+
+Check the log on the machine with the keypad (`python3 host/autostart.py log`). `no Ghostty tab found (no SSH details)` means the session's hook didn't send its SSH connection. To see what the hook finds, on the machine where Claude runs:
+
+```
+touch ~/.claude-keypad/debug           # turn on
+tail ~/.claude-keypad/hook-debug.log   # one line per prompt
+rm ~/.claude-keypad/debug              # turn off
+```
+
+Each line shows the SSH connection and where it came from, Claude's pid and terminal, the process chain (program names only) and how long the hook took (`ms`). The hook has a 5-second limit, so if a session start hangs longer than that, it's another hook: `/hooks` in that session lists them.
