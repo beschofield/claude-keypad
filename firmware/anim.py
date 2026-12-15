@@ -66,7 +66,8 @@ class Renderer:
         self.animate = animate   # False: every state shows its colour steadily
         self.solo = None         # a state name: show only key 0 in it, rest dark
         self.held = 0            # bitmask of keys being held down
-        self.held_level = 0.25
+        self.held_level = 0.25   # empty keys while held; also the dimmest held level
+        self.held_boost = 1.5    # session keys while held: own level x this
         self._color = [None] * n_keys   # per-key colour override (C command)
         now = time.ticks_ms()
         self._cur = ["off"] * n_keys
@@ -98,7 +99,9 @@ class Renderer:
         now = time.ticks_ms()
         t = now / 1000          # shared clock, so keys in one state move together
         for k in range(self.n):
-            if self.held & (1 << k):
+            held = self.held & (1 << k)
+            if held and (self.solo or self._cur[k] == "off"):
+                # Nothing on this key: dim white, so you know the press registered.
                 v = int(255 * self.held_level)
                 self.pad.set(k, v, v, v)
                 continue
@@ -116,11 +119,15 @@ class Renderer:
                 st = self.states[then[0]]
             # Gamma only on the animation, so a low `level` like 0.04 stays visible.
             name = st["anim"]
-            if not self.animate and name != "off":
+            if (held or not self.animate) and name != "off":
                 name = "solid"
             low = st.get("low", DEFAULT_LOW.get(name, 0.0))
             a = ANIMS[name](t, st.get("speed", 2.0), low) ** GAMMA
             lvl = st.get("level", 1.0) * a
+            if held:
+                # A held key keeps its own colour, just steady and a bit
+                # brighter, so a press never looks like a change of state.
+                lvl = min(1.0, max(lvl * self.held_boost, self.held_level))
             r, g, b = (not self.solo and self._color[k]) or st["color"]
             self.pad.set(k, int(r * lvl), int(g * lvl), int(b * lvl))
         self.pad.show()

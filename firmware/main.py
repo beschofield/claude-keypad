@@ -19,6 +19,7 @@ from anim import Renderer
 pad = Keypad(brightness=states.BRIGHTNESS)
 r = Renderer(pad, states.STATES, NUM_KEYS, animate=getattr(states, "ANIMATE", True))
 r.held_level = config.HELD_LEVEL
+r.held_boost = getattr(config, "HELD_BOOST", 1.5)
 
 _last_host = None   # ticks_ms of the last message from the computer
 

@@ -159,7 +159,7 @@ The work Claude Code runs on a **Linux desktop**. Usually it's reached by SSH fr
 
 **Matching an SSH session to its Mac Ghostty tab.** The hook sends `SSH_CONNECTION` (`client_ip client_port server_ip server_port`) from Claude's environment. On the Mac, the bridge finds the local `ssh` process using that client port (`lsof`), then that process's tty, then focuses the Ghostty terminal with that tty. Works as long as nothing rewrites ports between the two machines; if a VPN does, it falls back to the only `ssh` connection to that server, and does nothing if there are several.
 
-**Remote sessions skip the "is Claude still running?" check**, since their process numbers belong to the other machine. They're freed by `SessionEnd`, or by a long press.
+**Remote sessions skip the "is Claude still running?" check**, since their process numbers belong to the other machine. They're freed by `SessionEnd`, or when a newer session starts in the same Claude process or the same terminal on that machine (the newer one takes over the key). New sessions take the first key that's free or dark, so a dark session gives up its key (and gets a new one if it comes back).
 
 ## Jumping to a session (Ghostty)
 

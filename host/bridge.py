@@ -340,10 +340,20 @@ class Bridge:
             if s:
                 self.free(s, "ended")
             return
+        # A session in the same Claude process or the same terminal as an
+        # older one means the older one is over, even if its SessionEnd never
+        # came (SSH dropped, /resume, a new id after picking it back up).
+        old = self.replaced_by(sid, msg)
         if not s:
-            s = self.add(sid)
+            prefer = old[0][0].key if old else None
+            for o, why in old:
+                self.free(o, "replaced by %s (%s)" % (sid[:8], why))
+            s = self.add(sid, prefer)
             if not s:
                 return
+        else:
+            for o, why in old:
+                self.free(o, "replaced by %s (%s)" % (sid[:8], why))
         for field in ("cwd", "tty", "pid", "host", "ssh", "app", "t3"):
             if msg.get(field):
                 if field == "ssh" and msg[field] != s.ssh:
@@ -366,15 +376,47 @@ class Bridge:
             self.push(s.key)
         self.save_status()
 
-    def add(self, sid):
-        for key in cfg.KEY_ORDER:
-            if self.by_key[key] is None:
-                s = Session(sid, key)
-                self.sessions[sid] = s
-                self.by_key[key] = s
-                return s
+    def replaced_by(self, sid, msg):
+        """Other sessions that the session `sid` replaces: [(session, why)].
+        Same machine and either the same Claude pid (one Claude runs one
+        session at a time) or the same terminal. Only events that carry a
+        pid or tty (SessionStart, UserPromptSubmit) can match."""
+        pid, tty = msg.get("pid"), msg.get("tty")
+        if not pid and not tty:
+            return []
+        host = msg.get("host") or HOSTNAME
+        found = []
+        for o in self.sessions.values():
+            if o.id == sid or (o.host or HOSTNAME) != host:
+                continue
+            if pid and o.pid == pid:
+                found.append((o, "same Claude process"))
+            elif tty and o.tty == tty:
+                found.append((o, "same terminal %s" % tty))
+        return found
+
+    def add(self, sid, prefer=None):
+        keys = list(cfg.KEY_ORDER)
+        if prefer is not None:
+            keys.insert(0, prefer)           # the key of the session it replaces
+        # The first key in order that's free or dark: a dark session gives up
+        # its key (it gets a new one if it ever comes back), so keys stay
+        # packed at the top-left.
+        for key in keys:
+            old = self.by_key[key]
+            if old is not None and old.dark:
+                self.free(old, "dark, key given to %s" % sid[:8])
+                old = None
+            if old is None:
+                return self._place(sid, key)
         log("all keys in use: session %s not shown" % sid[:8])
         return None
+
+    def _place(self, sid, key):
+        s = Session(sid, key)
+        self.sessions[sid] = s
+        self.by_key[key] = s
+        return s
 
     def free(self, s, why):
         log("key %X %s: %s, key freed" % (s.key, s.label, why))

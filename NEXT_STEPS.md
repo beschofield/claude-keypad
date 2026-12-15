@@ -39,19 +39,32 @@ Done in code (2026-12-14), not yet seen on the real pad. When Claude ends a turn
 
 ## 4. Old idle keys stick around
 
-A session sat idle for about an hour. When it was picked back up it got a **new** key, and the old idle key stayed lit.
+Fixed in code (2026-12-15), not yet seen on the real pad. A session sat idle for about an hour, got a **new** key when it was picked back up, and the old key stayed lit: Linux sessions are never pid-checked from the Mac, so one that never sends `SessionEnd` (SSH dropped, `/resume`, a new session id) kept its key.
 
-- **Likely causes to check:** Linux sessions are never liveness-checked by the Mac bridge (`check_alive` only checks local pids), so a session that never sends `SessionEnd` (SSH dropped, tab closed, Claude killed) keeps its key forever. Resuming may also start a new `session_id`, so the bridge sees a different session.
-- **Look at:** the Mac log (`python3 host/autostart.py log`) around the time it was picked back up: does the new key have a different session id, and was there a `SessionEnd` for the old one?
-- **Possible fixes:** free a key when a new session arrives from the same SSH connection or tty; or have the hook report its Claude pid so the Linux side can confirm liveness.
-- **Partly covered by item 6:** stuck keys now go dark after 30 minutes, or sooner once their SSH tab is closed. They still hold their key, so 16 stuck sessions would still fill the pad.
+- **Now:** when a session reports its Claude pid and terminal (`SessionStart`, `UserPromptSubmit`), any older session on the same machine with the same pid or the same terminal is freed, and the new session takes over its key. The log shows `replaced by <id> (same Claude process)` or `(same terminal /dev/pts/N)`. See `replaced_by()` in `host/bridge.py`.
+- **Dark keys are reused:** see 4b.
+- **Check:** pick up an old session after a while, or `/resume` in the same tab: it should stay on its key, with no second key lit.
+- **Not covered:** a session resumed in a *different* tab or after a new SSH login gets a new terminal, so its old key stays lit until it goes dark (item 6); then the next new session takes it.
+
+## 4b. New sessions take dark keys first
+
+Done in code (2026-12-15), not yet seen on the real pad. Seen before: keys 1 and 2 were dark and a new session took key 4. Now a new session takes the first key in order that's free **or dark**, so keys stay packed at the top-left. The dark session gives up its key (`dark, key given to <id>` in the log); if it ever comes back it gets a new key like any new session. See `add()` in `host/bridge.py`.
 
 ## 5. Key presses while a session is working
 
-Pressing a key should always be safe: bring up the session's tab without changing its light. Right now, pressing a key while Claude is working (blue) makes it go white.
+Fixed in code (2026-12-15), firmware not yet copied to the Pico. Pressing a key while Claude is working (blue) made it go white. That was only the firmware's while-held feedback: the bridge never changed the state (only `done` and `err` go to idle on a short press).
 
-- **Check:** whether the white is just the firmware's "held" feedback (`HELD_LEVEL` in `firmware/config.py`, drawn while the key is down) or a real state change in the bridge (`ACK_STATES` / `LONG_PRESS_STATES` in `host/bridge_config.py`).
-- **Decide:** which states a short press acknowledges (today `done` and `err` go to idle), whether `work` and `need` keep their light, and whether the held-white feedback should stay or be subtler.
+- **Now:** a held key keeps its own colour, held steady and a bit brighter (`HELD_BOOST` in `firmware/config.py`, 1.5x its level). Only a key with no session shows dim white (`HELD_LEVEL`).
+- **Decided:** a short press acknowledges `done` and `err` (they go to idle); `work`, `need` and `wait` keep their light. Long press still dismisses `need` and `wait` too.
+- **To do:** copy the firmware. The Mac bridge holds the serial port, so take it down first, and putting it back also loads item 4's bridge change:
+
+  ```
+  python3 host/autostart.py uninstall
+  cd firmware && mpremote cp anim.py config.py main.py : + reset && cd ..
+  python3 host/autostart.py install
+  ```
+
+  Then press a blue key: it should stay blue. The Linux copy needs the new `host/bridge.py` too (`host/copy_to_linux.sh`).
 
 ## 6. Check that quiet keys go dark
 

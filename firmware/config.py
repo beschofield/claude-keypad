@@ -10,5 +10,8 @@ HOST_TIMEOUT = 10
 # Hold a key this long (ms) to send L (long press) instead of P.
 LONG_PRESS_MS = 800
 
-# While a key is held it shows white at this level, so you know it registered.
+# While a key is held you can see it registered: a key with a session keeps
+# its own colour, held steady at HELD_BOOST times its state's level; a key
+# with no session shows white at HELD_LEVEL (also the dimmest a held key gets).
 HELD_LEVEL = 0.25
+HELD_BOOST = 1.5
