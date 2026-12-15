@@ -24,6 +24,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # Events where it's worth finding the session's terminal and SSH connection
 # (one `ps` on the Mac; a few /proc reads on Linux).
 _FIND_TTY = ("SessionStart", "UserPromptSubmit")
+# Events where a T3 Code session's thread is looked up again, if not found yet.
+_FIND_T3 = ("Stop", "Notification")
 
 
 def _is_claude(args):
@@ -141,7 +143,7 @@ def _debug(msg, chain, ssh_from):
             "ms": round((time.monotonic() - _T0) * 1000, 1),
             "session": (msg["session"] or "")[:8], "ssh": msg.get("ssh"),
             "ssh_from": ssh_from, "pid": msg.get("pid"), "tty": msg.get("tty"),
-            "app": msg.get("app"),
+            "app": msg.get("app"), "t3": msg.get("t3"),
             "chain": names}
     with open(os.path.join(home, "hook-debug.log"), "a") as f:
         f.write(json.dumps(line) + "\n")
@@ -187,6 +189,11 @@ def main():
             # T3 may stop and restart Claude between turns; a gone pid
             # mustn't free the key. SessionEnd still does.
             msg["pid"] = None
+            try:                        # its thread, for the Mac to open
+                import t3code
+                msg["t3"] = t3code.thread_ref(msg["session"] or "")[0]
+            except Exception:
+                pass
         ssh_from = "hook env" if msg["ssh"] else None
         if not msg["ssh"]:
             msg["ssh"] = _ssh_from_ancestors(chain)
@@ -194,6 +201,15 @@ def main():
                 ssh_from = "parent process"
         try:
             _debug(msg, chain, ssh_from)
+        except Exception:
+            pass
+    elif event in _FIND_T3:
+        # T3 may only record the thread after the first prompt: look again
+        # (a few ms, and only where T3 Code keeps data).
+        try:
+            import t3code
+            if os.path.isdir(os.path.join(t3code.home(), "userdata")):
+                msg["t3"] = t3code.thread_ref(msg["session"] or "")[0]
         except Exception:
             pass
     _send(msg, cfg.PORT)

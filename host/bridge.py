@@ -53,6 +53,7 @@ class Session:
         self.host = None
         self.ssh = None
         self.app = None          # "t3code" if T3 Code started this Claude
+        self.t3 = None           # its T3 thread, "<env>/<thread>", from the hook
         self.last_event = time.monotonic()
         self.dark = False        # quiet too long or its tab closed: light off
         self.ssh_seen = False    # its SSH connection has been found on this Mac
@@ -72,7 +73,8 @@ class Session:
         return {"key": self.key, "key_label": "%X" % self.key, "state": self.state,
                 "dark": self.dark,
                 "session": self.id, "host": self.host, "cwd": self.cwd,
-                "tty": self.tty, "pid": self.pid, "ssh": self.ssh, "app": self.app}
+                "tty": self.tty, "pid": self.pid, "ssh": self.ssh, "app": self.app,
+                "t3": self.t3}
 
 
 class Tunnel:
@@ -267,13 +269,17 @@ class Bridge:
         threading.Thread(target=work, daemon=True).start()
 
     def jump_t3(self, key, s):
-        if not IS_MAC or not s.local:
-            log("key %X pressed: %s (can only open T3 Code threads on the Mac, "
-                "for sessions running there)" % (key, s.label))
+        if not IS_MAC:
+            log("key %X pressed: %s (T3 Code threads can only be opened on the Mac)"
+                % (key, s.label))
+            return
+        if not s.local and not s.t3:
+            log("key %X pressed: %s (its hook found no T3 thread on %s yet)"
+                % (key, s.label, s.host))
             return
 
         def work():
-            ok, what = t3code.open_thread(s.id)
+            ok, what = t3code.open_thread(s.id, s.t3)
             log("key %X -> %s: %s" % (key, s.label, what))
         threading.Thread(target=work, daemon=True).start()
 
@@ -336,7 +342,7 @@ class Bridge:
             s = self.add(sid)
             if not s:
                 return
-        for field in ("cwd", "tty", "pid", "host", "ssh", "app"):
+        for field in ("cwd", "tty", "pid", "host", "ssh", "app", "t3"):
             if msg.get(field):
                 if field == "ssh" and msg[field] != s.ssh:
                     s.ssh_seen = False
