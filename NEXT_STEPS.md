@@ -19,14 +19,14 @@ With the keypad on Linux, keys light but pressing one only logs the session: Gho
 - **Watch for:** upstream Ghostty adding a command for this. A `+present-surface` command has been proposed ([discussion #10603](https://github.com/ghostty-org/ghostty/discussions/10603)) but hadn't shipped as of Ghostty 1.4.0.
 - **When it lands:** add a Linux branch to `jump()` in `host/bridge.py` and a helper next to `host/ghostty.py`. The hook would also need to record the session's Ghostty surface ID (from an environment variable Ghostty sets, if it provides one).
 
-## 3. Check T3 Code sessions on the real pad
+## 3. T3 Code sessions: what's left to check
 
-Done in code (2026-12-14), not yet seen on the real pad. No separate adapter was needed:
+Working (2026-12-14). No separate adapter was needed:
 
 - **Lights:** T3 Code (0.1.6) runs Claude Code through the Agent SDK without limiting its settings, so the hooks in `~/.claude/settings.json` already fire in T3 threads. The hook tells T3 sessions apart by T3 Code in the processes above Claude, and labels them `in T3 Code` in the log.
 - **Jumping:** pressing a T3 session's key opens its thread with `t3code://threads/<environment>/<thread>`, the link T3's own notifications use (`host/t3code.py`). The Claude session id is T3's native id for the thread; the thread and environment ids come from T3's data folder (`~/.t3/userdata`), read-only, on the machine where Claude runs. That's usually Linux: T3 on the Mac drives a T3 server there. So the hook does the lookup and sends the thread with its events (it tries again on `Stop` and `Notification` in case T3 hadn't recorded the thread yet).
-- **Seen 2026-12-14:** colours work for T3 threads running on Linux. The first version of jumping refused them (it only looked on the Mac); fixed since, not yet retried. Still unknown: whether the Mac's T3 opens a link to a thread in the Linux environment.
-- **Check:** with the bridge running on the Mac, start a T3 thread and watch `python3 host/autostart.py log`: the key should go blue, then green, and pressing it should bring that thread up (`opened in T3 Code`). Also try a permission prompt: T3 answers those through the SDK, so the `Notification` hook (amber) may not fire. If it doesn't, T3 sessions won't show `need`.
+- **Seen working 2026-12-14:** a T3 thread running on Linux lit its key, and pressing it brought that thread up in T3 Code on the Mac.
+- **Still to check:** a permission prompt: T3 answers those through the SDK, so the `Notification` hook (amber) may not fire. If it doesn't, T3 sessions won't show `need`.
 - **Also watch:** whether T3 stops Claude between turns. If a `SessionEnd` arrives after each turn, T3 keys get freed when they finish instead of staying green. T3 sessions aren't pid-checked for the same reason, so a thread T3 never ends only goes dark after 30 minutes.
 
 ## 4. Old idle keys stick around

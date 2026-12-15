@@ -38,10 +38,21 @@ On Linux, your user needs to be in the `dialout` group to use the keypad's seria
 | `install.py` | Adds/removes the hooks. `--dry-run` first; makes a dated backup; `--uninstall` to remove; `--settings FILE` to target one project. |
 | `ghostty.py` | Mac only. Finds the Mac tab behind an SSH session (`lsof`) and brings a Ghostty terminal to the front by its tty. Only lists tty/pid and calls `focus`: never types into a terminal or reads titles. |
 | `t3code.py` | Mac only. For sessions T3 Code started: looks up the session's T3 thread in T3's data folder (read-only, thread ids only) and opens it with a `t3code://threads/...` link. |
+| `copy_to_linux.sh` | Mac: puts the host files on the clipboard as one command to paste into a Linux shell, which unpacks them there. How the Linux copy gets updated (no GitHub there). |
 | `check.py` | Quick checks for a new machine (Mac or Linux), run in a plain tab: Ghostty focus, SSH-session-to-Mac-tab lookup, serial port. Prints a report to paste back. |
 | `autostart.py` | Starts the bridge at login: a LaunchAgent on the Mac, a systemd user service on Linux. `install --dry-run`, `install`, `status`, `log`, `uninstall`. |
 | `simulate.py` | Fake Claude sessions for testing without Claude. |
 | `keypad.py` | Talk to the keypad directly: `listen`, `send "S 3 need"`, `states`. |
+
+## Updating the Linux copy
+
+The Linux desktop doesn't use GitHub: copy the host files over from the Mac by pasting. On the Mac:
+
+```
+sh host/copy_to_linux.sh
+```
+
+That puts one long command on the clipboard. Paste it into a shell on Linux (your SSH tab is fine): it unpacks the files into `~/code/claude-keypad/host` and says `keypad files copied`. Hooks pick up the new files at once. The Linux bridge only matters while the keypad is plugged in there; restart it after copying with `systemctl --user restart claude-keypad-bridge`.
 
 ## Try it
 
