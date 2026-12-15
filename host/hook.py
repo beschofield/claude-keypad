@@ -27,7 +27,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # keypad moving) can still be jumped to once the turn ends. On Linux it's a
 # few /proc reads, well under a millisecond, so it's done on every event.
 _FIND_TTY = ("SessionStart", "UserPromptSubmit", "Stop", "Notification")
-# Events where a T3 Code session's thread is looked up (again, if not found yet).
+# Events where a T3 Code session's thread is looked up (again, if not found
+# yet). On Linux it's done on every event (about 5 ms), so a T3 thread the
+# bridge only met mid-turn can be opened before its turn ends.
 _FIND_T3 = ("SessionStart", "UserPromptSubmit", "Stop", "Notification")
 
 
@@ -198,7 +200,7 @@ def main():
             # T3 may stop and restart Claude between turns; a gone pid
             # mustn't free the key. SessionEnd still does.
             msg["pid"] = None
-            if event in _FIND_T3:
+            if event in _FIND_T3 or linux:
                 try:                    # its thread, for the Mac to open
                     import t3code
                     msg["t3"] = t3code.thread_ref(msg["session"] or "")[0]
