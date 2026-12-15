@@ -35,13 +35,13 @@ Done in code (2026-12-14), not yet seen on the real pad. When Claude ends a turn
 
 - **Check:** a T3 thread that says it's watching something and will report back should ping, then go blue when it wakes up and green when it's done. `python3 host/simulate.py` shows the ping on a fake session (`project-delta`).
 - **If it stays green:** Claude didn't call the wait tool that turn (T3 asks it to, but it's up to Claude). The bridge log shows `work -> wait (Stop)` when it did.
-- **If it pings forever:** the wake-up never came. A long press dismisses it.
+- **If it pings forever:** the wake-up never came. A long press dismisses it (and brings the session up, like any press).
 
 ## 4. Old idle keys stick around
 
 Fixed in code (2026-12-15), not yet seen on the real pad. A session sat idle for about an hour, got a **new** key when it was picked back up, and the old key stayed lit: Linux sessions are never pid-checked from the Mac, so one that never sends `SessionEnd` (SSH dropped, `/resume`, a new session id) kept its key.
 
-- **Now:** when a session reports its Claude pid and terminal (`SessionStart`, `UserPromptSubmit`), any older session on the same machine with the same pid or the same terminal is freed, and the new session takes over its key. The log shows `replaced by <id> (same Claude process)` or `(same terminal /dev/pts/N)`. See `replaced_by()` in `host/bridge.py`.
+- **Now:** when a session reports its Claude pid and terminal (every event on Linux; `SessionStart`, `UserPromptSubmit`, `Stop` and `Notification` on the Mac), any older session on the same machine with the same pid or the same terminal is freed, and the new session takes over its key. The log shows `replaced by <id> (same Claude process)` or `(same terminal /dev/pts/N)`. See `replaced_by()` in `host/bridge.py`.
 - **Dark keys are reused:** see 4b.
 - **Check:** pick up an old session after a while, or `/resume` in the same tab: it should stay on its key, with no second key lit.
 - **Not covered:** a session resumed in a *different* tab or after a new SSH login gets a new terminal, so its old key stays lit until it goes dark (item 6); then the next new session takes it.
@@ -55,7 +55,9 @@ Done in code (2026-12-15), not yet seen on the real pad. Seen before: keys 1 and
 Fixed in code (2026-12-15), firmware not yet copied to the Pico. Pressing a key while Claude is working (blue) made it go white. That was only the firmware's while-held feedback: the bridge never changed the state (only `done` and `err` go to idle on a short press).
 
 - **Now:** a held key keeps its own colour, held steady and a bit brighter (`HELD_BOOST` in `firmware/config.py`, 1.5x its level). Only a key with no session shows dim white (`HELD_LEVEL`).
-- **Decided:** a short press acknowledges `done` and `err` (they go to idle); `work`, `need` and `wait` keep their light. Long press still dismisses `need` and `wait` too.
+- **Decided:** a short press acknowledges `done` and `err` (they go to idle); `work`, `need` and `wait` keep their light. A long press also clears `need` and `wait`.
+- **Every press jumps** (2026-12-15): a long press used to dismiss without jumping, and holding a key just over 0.8 s (easy now that it keeps its colour) didn't bring the session up. Now short and long presses both bring the session up.
+- **Jumping after a bridge restart:** the hook used to look up a session's SSH connection and terminal only on `SessionStart` and `UserPromptSubmit`, so a session the bridge met mid-turn couldn't be jumped to until your next prompt. Now Linux sends them on every event (a few /proc reads), and the Mac also on `Stop` and `Notification`.
 - **To do:** copy the firmware. The Mac bridge holds the serial port, so take it down first, and putting it back also loads item 4's bridge change:
 
   ```

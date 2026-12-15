@@ -224,15 +224,15 @@ class Bridge:
             log("key %X pressed: no session" % key)
             return
         changed = False
+        self.jump(key, s)                   # every press brings the session up
         if kind == "P":
-            self.jump(key, s)
             new = cfg.ACK_STATES.get(s.state)
-            if s.dark:                      # picking it back up: light it again
-                s.dark, s.last_event, changed = False, time.monotonic(), True
         else:
-            log("key %X long press -> dismiss %s" % (key, s.label))
+            log("key %X long press -> also dismiss %s" % (key, s.label))
             new = cfg.LONG_PRESS_STATES.get(s.state)
             s.waiting = False
+        if s.dark:                          # picking it back up: light it again
+            s.dark, s.last_event, changed = False, time.monotonic(), True
         if new and new != s.state:
             s.state, changed = new, True
         if changed:
@@ -380,7 +380,7 @@ class Bridge:
         """Other sessions that the session `sid` replaces: [(session, why)].
         Same machine and either the same Claude pid (one Claude runs one
         session at a time) or the same terminal. Only events that carry a
-        pid or tty (SessionStart, UserPromptSubmit) can match."""
+        pid or tty can match (see _FIND_TTY in hook.py)."""
         pid, tty = msg.get("pid"), msg.get("tty")
         if not pid and not tty:
             return []

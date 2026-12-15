@@ -28,7 +28,7 @@ WAIT_STATE = "wait"
 # Pressing a key (to jump to its session) moves it from the left state to the
 # right one, since you've now seen it. "need" stays until Claude moves on.
 ACK_STATES = {"done": "idle", "err": "idle"}
-# Long press = dismiss without jumping. This one also clears "need".
+# Long press = jump and dismiss: this one also clears "need" and "wait".
 LONG_PRESS_STATES = {"done": "idle", "need": "idle", "err": "idle", "wait": "idle"}
 
 # Quiet keys go dark after this many seconds with no hook events (the session

@@ -88,7 +88,7 @@ Keypad → host:
 ```
 HELLO claude-keypad <fw-version>   on boot / connect
 P <key>                            short press  -> jump to that session
-L <key>                            long press (~1 s) -> dismiss / clear that key
+L <key>                            long press (~1 s) -> jump to it and dismiss / clear that key
 PONG
 ERR <text>                         bad command
 ```
@@ -215,6 +215,6 @@ git clone https://github.com/beschofield/claude-keypad && python3 claude-keypad/
 
 - How should sessions map to keys: first free key, a fixed key per project, or user-assigned?
 - With more than 16 sessions, what happens: ignore the extras, or one key shows "more"?
-- Long press to dismiss: useful, or should every press just jump?
+- ✅ Long press to dismiss: every press jumps now (2026-12-15); a long press also dismisses.
 - Does the work account's admin push settings that turn hooks off? Nothing on this Mac does today, but an organization can also set this from the server. Test early with one hook.
 - Later, for T3 Code: what does it expose for (a) "session needs attention / finished" and (b) "open this session"?

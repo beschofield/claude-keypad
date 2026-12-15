@@ -22,10 +22,13 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # Events where it's worth finding the session's terminal and SSH connection
-# (one `ps` on the Mac; a few /proc reads on Linux).
-_FIND_TTY = ("SessionStart", "UserPromptSubmit")
-# Events where a T3 Code session's thread is looked up again, if not found yet.
-_FIND_T3 = ("Stop", "Notification")
+# on the Mac (one `ps`, in a forked child). Stop and Notification are there so
+# a session the bridge only met mid-turn (after a bridge restart, or the
+# keypad moving) can still be jumped to once the turn ends. On Linux it's a
+# few /proc reads, well under a millisecond, so it's done on every event.
+_FIND_TTY = ("SessionStart", "UserPromptSubmit", "Stop", "Notification")
+# Events where a T3 Code session's thread is looked up (again, if not found yet).
+_FIND_T3 = ("SessionStart", "UserPromptSubmit", "Stop", "Notification")
 
 
 def _is_claude(args):
@@ -173,9 +176,10 @@ def main():
         # Claude is about to wait on background work (see WAIT_TOOLS).
         tool_input = data.get("tool_input") or {}
         msg["waiting"] = tool_input.get("waiting") is not False
-    if event in _FIND_TTY:
+    linux = os.path.isdir("/proc/self")
+    if event in _FIND_TTY or linux:
         claude_pid = os.getppid()
-        if os.path.isdir("/proc/self"):
+        if linux:
             chain = _proc_ancestors(claude_pid)      # Linux: fast, no ps
         else:
             # Mac: finding the terminal takes a `ps` call (~40 ms). Do it in a
@@ -194,11 +198,12 @@ def main():
             # T3 may stop and restart Claude between turns; a gone pid
             # mustn't free the key. SessionEnd still does.
             msg["pid"] = None
-            try:                        # its thread, for the Mac to open
-                import t3code
-                msg["t3"] = t3code.thread_ref(msg["session"] or "")[0]
-            except Exception:
-                pass
+            if event in _FIND_T3:
+                try:                    # its thread, for the Mac to open
+                    import t3code
+                    msg["t3"] = t3code.thread_ref(msg["session"] or "")[0]
+                except Exception:
+                    pass
         ssh_from = "hook env" if msg["ssh"] else None
         if not msg["ssh"]:
             msg["ssh"] = _ssh_from_ancestors(chain)
@@ -206,15 +211,6 @@ def main():
                 ssh_from = "parent process"
         try:
             _debug(msg, chain, ssh_from)
-        except Exception:
-            pass
-    elif event in _FIND_T3:
-        # T3 may only record the thread after the first prompt: look again
-        # (a few ms, and only where T3 Code keeps data).
-        try:
-            import t3code
-            if os.path.isdir(os.path.join(t3code.home(), "userdata")):
-                msg["t3"] = t3code.thread_ref(msg["session"] or "")[0]
         except Exception:
             pass
     _send(msg, cfg.PORT)
