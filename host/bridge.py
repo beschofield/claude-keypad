@@ -477,7 +477,7 @@ class Bridge:
             if is_open:
                 s.ssh_seen = True
             elif is_open is False and s.ssh_seen and not s.dark and \
-                    s.state in cfg.LIGHTS_OFF_STATES:
+                    s.state in cfg.TAB_CLOSED_STATES:
                 self.go_dark(s, "its SSH tab was closed")
 
     def go_dark(self, s, why):

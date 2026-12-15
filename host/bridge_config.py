@@ -33,9 +33,15 @@ LONG_PRESS_STATES = {"done": "idle", "need": "idle", "err": "idle", "wait": "idl
 
 # Quiet keys go dark after this many seconds with no hook events (the session
 # keeps its key and lights up again on its next event or key press).
-# None = never. Only these states go dark: "need", "work" and "err" stay lit.
+# None = never. Every state can time out, so a key stuck on "need", "work",
+# "wait" or "err" (its session vanished without a SessionEnd) clears too.
+# A working session sends an event after every tool, so only a single tool
+# running longer than this goes dark mid-turn, and it relights when it ends.
 LIGHTS_OFF_AFTER = 30 * 60
-LIGHTS_OFF_STATES = ("idle", "done")
+LIGHTS_OFF_STATES = ("idle", "done", "work", "need", "wait", "err")
+# Mac: these go dark as soon as their Linux SSH tab closes (the others wait
+# for LIGHTS_OFF_AFTER, in case Claude is still running in tmux or similar).
+TAB_CLOSED_STATES = ("idle", "done")
 
 # What a key press does: "ghostty" brings that session's Ghostty tab to the
 # front; None only logs it. Sessions started by T3 Code always open their

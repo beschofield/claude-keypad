@@ -27,7 +27,7 @@ Working (2026-12-14). No separate adapter was needed:
 - **Jumping:** pressing a T3 session's key opens its thread with `t3code://threads/<environment>/<thread>`, the link T3's own notifications use (`host/t3code.py`). The Claude session id is T3's native id for the thread; the thread and environment ids come from T3's data folder (`~/.t3/userdata`), read-only, on the machine where Claude runs. That's usually Linux: T3 on the Mac drives a T3 server there. So the hook does the lookup and sends the thread with its events (it tries again on `Stop` and `Notification` in case T3 hadn't recorded the thread yet).
 - **Seen working 2026-12-14:** a T3 thread running on Linux lit its key, and pressing it brought that thread up in T3 Code on the Mac.
 - **Still to check:** a permission prompt: T3 answers those through the SDK, so the `Notification` hook (amber) may not fire. If it doesn't, T3 sessions won't show `need`.
-- **Also watch:** whether T3 stops Claude between turns. If a `SessionEnd` arrives after each turn, T3 keys get freed when they finish instead of staying green. T3 sessions aren't pid-checked for the same reason, so a thread T3 never ends only goes dark after 30 minutes.
+- **Also watch:** whether T3 stops Claude between turns. If a `SessionEnd` arrives after each turn, T3 keys get freed when they finish instead of staying green. T3 sessions aren't pid-checked for the same reason, so a thread T3 never ends only goes dark after 30 minutes (whatever its state).
 
 ## 3b. Check the "wait" light
 
@@ -61,8 +61,8 @@ Done and running (2026-12-15): firmware on the Pico, both bridges restarted, the
 
 ## 6. Check that quiet keys go dark
 
-Done in code, not yet seen on the real pad. Idle and done keys now go dark after 30 minutes with no events (`LIGHTS_OFF_AFTER` in `host/bridge_config.py`). The session keeps its key, and it lights again on its next event or when you press it, unless a new session has taken the key in the meantime (4b): then it gets a new key on its next event. On the Mac, a quiet Linux session whose SSH tab has been closed goes dark at the next check, within a minute (`TAB_CHECK_EVERY`). `need`, `work` and `err` stay lit.
+Done in code, not yet seen on the real pad. Keys now go dark after 30 minutes with no events, whatever their state (since 2026-12-15: before, only idle and done did, so a key whose session vanished on `need`, `work`, `wait` or `err` stayed lit for good) (`LIGHTS_OFF_AFTER` in `host/bridge_config.py`). The session keeps its key, and it lights again on its next event or when you press it, unless a new session has taken the key in the meantime (4b): then it gets a new key on its next event. On the Mac, a quiet Linux session whose SSH tab has been closed goes dark at the next check, within a minute (`TAB_CHECK_EVERY`), if it's idle or done (`TAB_CLOSED_STATES`); other states wait for the 30 minutes, in case Claude is still running in tmux. A working session sends an event after every tool, so only a single tool call running over 30 minutes goes dark mid-turn, and its key lights again when the tool finishes.
 
 - **Check:** leave a session idle for 30 minutes and see its key go dark; `python3 host/autostart.py log` should show `light off (quiet for 30 min)`. Close a Linux session's tab after it finishes, and look for `light off (its SSH tab was closed)`.
 - **If a closed tab never goes dark:** the tab check only trusts a match on the exact SSH connection. If something between the Mac and Linux (NAT, a VPN, a jump host) changes the port Linux sees, it never matches and only the 30-minute timeout applies.
-- **Tune:** 30 minutes is a first guess. Change `LIGHTS_OFF_AFTER` (seconds, or `None` to never go dark), then restart the bridge.
+- **Tune:** 30 minutes is a first guess. Change `LIGHTS_OFF_AFTER` (seconds, or `None` to never go dark), or drop states from `LIGHTS_OFF_STATES` to keep them lit, then restart the bridge.
