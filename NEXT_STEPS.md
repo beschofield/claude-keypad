@@ -46,8 +46,10 @@ Pressing a key should always be safe: bring up the session's tab without changin
 
 Pressing a key should bring that session's Mac Ghostty tab to the front, even from another app. One session did this reliably, but every press on the others logged `no Ghostty tab found (no SSH details)`: those sessions' hooks arrived with no `SSH_CONNECTION`, no terminal and no Claude pid, so the bridge never knew which tab to bring up. It wasn't macOS refusing to switch apps.
 
-- **Changed:** on Linux the hook now looks further up the process tree for Claude, and if its own environment has no `SSH_CONNECTION`, reads it from a parent process (`/proc/<pid>/environ`).
+- **Found so far:** with debug on, a new session's hook did have `SSH_CONNECTION`, but its process lookup came back empty (`"chain": []`). The lookup ran in a background copy of the hook after the hook exited, by which time the process it started from was gone. That session also hung for about 30 seconds on its SessionStart hook; not yet known whether the keypad hook caused it.
+- **Changed:** on Linux the hook now reads `/proc` directly before it exits (no background copy, no `ps`), looks further up the process tree for Claude, and, if its own environment has no `SSH_CONNECTION`, reads it from a parent process. The debug log now records how long the hook took (`ms`).
 - **To try on Linux:** `git pull`, then `touch ~/.claude-keypad/debug` and start a Claude session over SSH the usual way. The hook runs from the repo, so no reinstall is needed. Each prompt adds a line to `~/.claude-keypad/hook-debug.log` showing what it found (program names only) and where the SSH details came from. Then press the key from another Mac app.
+- **If a session start hangs again:** check the `ms` on its SessionStart line. A few ms means the keypad hook isn't the cause; look at the session's other hooks (`/hooks`).
 - **If `ssh` is still null there:** no parent process has it. The chain in the log shows what started Claude, which says where it lost the SSH environment. When done, `rm ~/.claude-keypad/debug`.
 
 ## 7. Check that quiet keys go dark

@@ -22,7 +22,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # Events where it's worth finding the session's terminal and SSH connection
-# (costs one `ps`).
+# (one `ps` on the Mac; a few /proc reads on Linux).
 _FIND_TTY = ("SessionStart", "UserPromptSubmit")
 
 
@@ -51,6 +51,38 @@ def _ancestors(start_pid, depth=12):
             break
         ppid, tty, args = procs[pid]
         chain.append((pid, tty, args))
+        pid = ppid
+    return chain
+
+
+def _proc_ancestors(start_pid, depth=12):
+    """Linux: like _ancestors, but read straight from /proc. No `ps` and well
+    under a millisecond, so it runs before the hook exits, while every
+    process in the chain is still there."""
+    chain, pid = [], start_pid
+    for _ in range(depth):
+        if pid <= 1:
+            break
+        try:
+            with open("/proc/%d/stat" % pid, "rb") as f:
+                stat = f.read().decode(errors="replace")
+            with open("/proc/%d/cmdline" % pid, "rb") as f:
+                args = f.read().replace(b"\0", b" ").decode(errors="replace").strip()
+        except OSError:
+            break
+        fields = stat.rsplit(")", 1)[-1].split()   # after "pid (name)"
+        ppid, tty_nr = int(fields[1]), int(fields[4])
+        tty = "?"
+        if tty_nr:
+            for fd in (0, 1, 2):
+                try:
+                    dev = os.readlink("/proc/%d/fd/%d" % (pid, fd))
+                except OSError:
+                    continue
+                if dev.startswith("/dev/pts/") or dev.startswith("/dev/tty"):
+                    tty = dev[len("/dev/"):]
+                    break
+        chain.append((pid, tty, args or "?"))
         pid = ppid
     return chain
 
@@ -93,6 +125,7 @@ def _debug(msg, chain, ssh_from):
     names = ["%d:%s:%s" % (pid, tty, os.path.basename(args.split(" ", 1)[0]))
              for pid, tty, args in chain]
     line = {"t": time.strftime("%H:%M:%S"), "event": msg["event"],
+            "ms": round((time.monotonic() - _T0) * 1000, 1),
             "session": (msg["session"] or "")[:8], "ssh": msg.get("ssh"),
             "ssh_from": ssh_from, "pid": msg.get("pid"), "tty": msg.get("tty"),
             "chain": names}
@@ -108,6 +141,9 @@ def _send(msg, port):
         s.close()
 
 
+_T0 = time.monotonic()
+
+
 def main():
     import bridge_config as cfg
     data = json.loads(sys.stdin.read() or "{}")
@@ -117,16 +153,20 @@ def main():
            "host": os.environ.get("KEYPAD_TEST_HOST") or socket.gethostname(),
            "ssh": os.environ.get("SSH_CONNECTION")}
     if event in _FIND_TTY:
-        # Finding the terminal takes a `ps` call (~40 ms). Do it in a child
-        # process and let this one exit at once, so Claude isn't kept waiting.
         claude_pid = os.getppid()
-        if os.fork():
-            return                          # parent: done
-        os.setsid()
-        devnull = os.open(os.devnull, os.O_RDWR)
-        for fd in (0, 1, 2):                # let go of Claude's pipes
-            os.dup2(devnull, fd)
-        chain = _ancestors(claude_pid)
+        if os.path.isdir("/proc/self"):
+            chain = _proc_ancestors(claude_pid)      # Linux: fast, no ps
+        else:
+            # Mac: finding the terminal takes a `ps` call (~40 ms). Do it in a
+            # child process and let this one exit at once, so Claude isn't
+            # kept waiting.
+            if os.fork():
+                return                          # parent: done
+            os.setsid()
+            devnull = os.open(os.devnull, os.O_RDWR)
+            for fd in (0, 1, 2):                # let go of Claude's pipes
+                os.dup2(devnull, fd)
+            chain = _ancestors(claude_pid)
         msg["pid"], msg["tty"] = _claude_process(chain)
         ssh_from = "hook env" if msg["ssh"] else None
         if not msg["ssh"]:
