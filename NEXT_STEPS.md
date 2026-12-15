@@ -1,6 +1,6 @@
 # Next steps
 
-What's left after the 2026-12-14 setup. Everything else in [firmware/PLAN.md](firmware/PLAN.md) is done and running: the keypad on the Mac, the bridge starting at login on both machines, Linux Claude sessions lighting keys through the SSH tunnel (amber for permission prompts included), and key presses bringing up their Mac Ghostty tab, even from another app.
+What's left after the 2026-12-14 setup, updated 2026-12-15. Everything else in [firmware/PLAN.md](firmware/PLAN.md) is done and running: the keypad on the Mac, the bridge starting at login on both machines, Linux Claude sessions lighting keys through the SSH tunnel (amber for permission prompts included), and key presses bringing up their Mac Ghostty tab, even from another app. The 2026-12-15 changes (items 4, 4b and 5) are on the Pico and running on both machines.
 
 ## 1. Linux USB access (before the keypad is first plugged into Linux)
 
@@ -39,7 +39,7 @@ Done in code (2026-12-14), not yet seen on the real pad. When Claude ends a turn
 
 ## 4. Old idle keys stick around
 
-Fixed in code (2026-12-15), not yet seen on the real pad. A session sat idle for about an hour, got a **new** key when it was picked back up, and the old key stayed lit: Linux sessions are never pid-checked from the Mac, so one that never sends `SessionEnd` (SSH dropped, `/resume`, a new session id) kept its key.
+Fixed and running (2026-12-15), not yet seen happen. A session sat idle for about an hour, got a **new** key when it was picked back up, and the old key stayed lit: Linux sessions are never pid-checked from the Mac, so one that never sends `SessionEnd` (SSH dropped, `/resume`, a new session id) kept its key.
 
 - **Now:** when a session reports its Claude pid and terminal (every event on Linux; `SessionStart`, `UserPromptSubmit`, `Stop` and `Notification` on the Mac), any older session on the same machine with the same pid or the same terminal is freed, and the new session takes over its key. The log shows `replaced by <id> (same Claude process)` or `(same terminal /dev/pts/N)`. See `replaced_by()` in `host/bridge.py`.
 - **Dark keys are reused:** see 4b.
@@ -48,29 +48,20 @@ Fixed in code (2026-12-15), not yet seen on the real pad. A session sat idle for
 
 ## 4b. New sessions take dark keys first
 
-Done in code (2026-12-15), not yet seen on the real pad. Seen before: keys 1 and 2 were dark and a new session took key 4. Now a new session takes the first key in order that's free **or dark**, so keys stay packed at the top-left. The dark session gives up its key (`dark, key given to <id>` in the log); if it ever comes back it gets a new key like any new session. See `add()` in `host/bridge.py`.
+Done and running (2026-12-15), not yet seen happen. Seen before: keys 1 and 2 were dark and a new session took key 4. Now a new session takes the first key in order that's free **or dark**, so keys stay packed at the top-left. The dark session gives up its key (`dark, key given to <id>` in the log); if it ever comes back it gets a new key like any new session. See `add()` in `host/bridge.py`.
 
-## 5. Key presses while a session is working
+## 5. Key presses: always jump, never change the light
 
-Fixed in code (2026-12-15), firmware not yet copied to the Pico. Pressing a key while Claude is working (blue) made it go white. That was only the firmware's while-held feedback: the bridge never changed the state (only `done` and `err` go to idle on a short press).
+Done and running (2026-12-15): firmware on the Pico, both bridges restarted, the Linux copy updated.
 
-- **Now:** a held key keeps its own colour, held steady and a bit brighter (`HELD_BOOST` in `firmware/config.py`, 1.5x its level). Only a key with no session shows dim white (`HELD_LEVEL`).
-- **Decided:** a short press acknowledges `done` and `err` (they go to idle); `work`, `need` and `wait` keep their light. A long press also clears `need` and `wait`.
-- **Every press jumps** (2026-12-15): a long press used to dismiss without jumping, and holding a key just over 0.8 s (easy now that it keeps its colour) didn't bring the session up. Now short and long presses both bring the session up.
-- **Jumping after a bridge restart:** the hook used to look up a session's SSH connection and terminal only on `SessionStart` and `UserPromptSubmit`, so a session the bridge met mid-turn couldn't be jumped to until your next prompt. Now Linux sends them on every event (a few /proc reads), and the Mac also on `Stop` and `Notification`.
-- **To do:** copy the firmware. The Mac bridge holds the serial port, so take it down first, and putting it back also loads item 4's bridge change:
-
-  ```
-  python3 host/autostart.py uninstall
-  cd firmware && mpremote cp anim.py config.py main.py : + reset && cd ..
-  python3 host/autostart.py install
-  ```
-
-  Then press a blue key: it should stay blue. The Linux copy needs the new `host/bridge.py` too (`host/copy_to_linux.sh`).
+- **Held keys keep their colour** (seen working): pressing a blue key used to turn it white. That was only the firmware's while-held feedback, never a state change. Now a held key keeps its own colour, steady and a bit brighter (`HELD_BOOST` in `firmware/config.py`); only a key with no session shows dim white (`HELD_LEVEL`).
+- **Every press jumps:** a long press (0.8 s or more) used to dismiss without jumping, and holding a key that long is easy. Now short and long presses both bring the session up. A short press also acknowledges `done` and `err` (they go to idle); a long press also clears `need` and `wait`. `work` keeps its light either way.
+- **Jumping after a bridge restart:** the hook used to send a session's SSH connection and terminal only on `SessionStart` and `UserPromptSubmit`, so a session the bridge met mid-turn couldn't be jumped to until your next prompt. Now Linux sends them on every event (a few /proc reads), and the Mac also on `Stop` and `Notification`. Seen working for T3 Code: seconds after a restart, a mid-turn T3 thread's key opened its thread.
+- **Still to see:** a long press bringing a session up (`long press -> also dismiss` plus a `key N ->` line in the log), and a Linux Ghostty session jumping straight after a bridge restart.
 
 ## 6. Check that quiet keys go dark
 
-Done in code, not yet seen on the real pad. Idle and done keys now go dark after 30 minutes with no events (`LIGHTS_OFF_AFTER` in `host/bridge_config.py`). The session keeps its key, and it lights again on its next event or when you press it. On the Mac, a quiet Linux session whose SSH tab has been closed goes dark at the next check, within a minute (`TAB_CHECK_EVERY`). `need`, `work` and `err` stay lit.
+Done in code, not yet seen on the real pad. Idle and done keys now go dark after 30 minutes with no events (`LIGHTS_OFF_AFTER` in `host/bridge_config.py`). The session keeps its key, and it lights again on its next event or when you press it, unless a new session has taken the key in the meantime (4b): then it gets a new key on its next event. On the Mac, a quiet Linux session whose SSH tab has been closed goes dark at the next check, within a minute (`TAB_CHECK_EVERY`). `need`, `work` and `err` stay lit.
 
 - **Check:** leave a session idle for 30 minutes and see its key go dark; `python3 host/autostart.py log` should show `light off (quiet for 30 min)`. Close a Linux session's tab after it finishes, and look for `light off (its SSH tab was closed)`.
 - **If a closed tab never goes dark:** the tab check only trusts a match on the exact SSH connection. If something between the Mac and Linux (NAT, a VPN, a jump host) changes the port Linux sees, it never matches and only the 30-minute timeout applies.
