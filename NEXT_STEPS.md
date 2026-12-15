@@ -42,12 +42,13 @@ Pressing a key should always be safe: bring up the session's tab without changin
 - **Check:** whether the white is just the firmware's "held" feedback (`HELD_LEVEL` in `firmware/config.py`, drawn while the key is down) or a real state change in the bridge (`ACK_STATES` / `LONG_PRESS_STATES` in `host/bridge_config.py`).
 - **Decide:** which states a short press acknowledges (today `done` and `err` go to idle), whether `work` and `need` keep their light, and whether the held-white feedback should stay or be subtler.
 
-## 6. Pressing a key from another app didn't bring up the session
+## 6. Some Linux sessions don't jump to their Ghostty tab
 
-With Chrome in front, pressing a green (`done`) key didn't bring up the Ghostty tab.
+Pressing a key should bring that session's Mac Ghostty tab to the front, even from another app. One session did this reliably, but every press on the others logged `no Ghostty tab found (no SSH details)`: those sessions' hooks arrived with no `SSH_CONNECTION`, no terminal and no Claude pid, so the bridge never knew which tab to bring up. It wasn't macOS refusing to switch apps.
 
-- **First suspects:** since the bridge runs as a login service, macOS asks Python (not Ghostty) for permission to control Ghostty; check System Settings → Privacy & Security → Automation. Or the AppleScript selects the tab but doesn't bring Ghostty itself in front of other apps (`activate`).
-- **Look at:** the Mac log line for that key press (`focused-by-tty`, `no Ghostty tab found`, or an error), then try again with Ghostty in the background vs. in front.
+- **Changed:** on Linux the hook now looks further up the process tree for Claude, and if its own environment has no `SSH_CONNECTION`, reads it from a parent process (`/proc/<pid>/environ`).
+- **To try on Linux:** `git pull`, then `touch ~/.claude-keypad/debug` and start a Claude session over SSH the usual way. The hook runs from the repo, so no reinstall is needed. Each prompt adds a line to `~/.claude-keypad/hook-debug.log` showing what it found (program names only) and where the SSH details came from. Then press the key from another Mac app.
+- **If `ssh` is still null there:** no parent process has it. The chain in the log shows what started Claude, which says where it lost the SSH environment. When done, `rm ~/.claude-keypad/debug`.
 
 ## 7. Check that quiet keys go dark
 

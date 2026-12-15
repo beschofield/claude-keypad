@@ -17,10 +17,12 @@ import os
 import socket
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-# Events where it's worth finding the session's terminal (costs one `ps`).
+# Events where it's worth finding the session's terminal and SSH connection
+# (costs one `ps`).
 _FIND_TTY = ("SessionStart", "UserPromptSubmit")
 
 
@@ -31,32 +33,71 @@ def _is_claude(args):
             or "/claude-code/" in a)
 
 
-def _claude_process(start_pid):
-    """Walk up from the hook's parent to the Claude Code process: (pid, tty)."""
+def _ancestors(start_pid, depth=12):
+    """[(pid, tty, args)] from the hook's parent upwards (costs one `ps`)."""
     try:
         out = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,tty=,args="],
                              capture_output=True, text=True, timeout=1).stdout
     except Exception:
-        return None, None
+        return []
     procs = {}
     for line in out.splitlines():
         parts = line.split(None, 3)
         if len(parts) == 4 and parts[0].isdigit() and parts[1].isdigit():
             procs[int(parts[0])] = (int(parts[1]), parts[2], parts[3])
-    pid, tty_seen = start_pid, None
-    for _ in range(6):
-        if pid not in procs:
+    chain, pid = [], start_pid
+    for _ in range(depth):
+        if pid not in procs or pid <= 1:
             break
         ppid, tty, args = procs[pid]
+        chain.append((pid, tty, args))
+        pid = ppid
+    return chain
+
+
+def _claude_process(chain):
+    """The Claude Code process in `chain`: (pid, tty)."""
+    tty_seen = None
+    for pid, tty, args in chain:
         has_tty = tty not in ("??", "?", "-", "")
         if _is_claude(args):
             return pid, ("/dev/" + tty if has_tty else None)
         if has_tty and not tty_seen:
             tty_seen = "/dev/" + tty
-        pid = ppid
     # Couldn't tell which process is Claude: keep the terminal, but no pid,
     # so the bridge never frees the key just because a helper process exited.
     return None, tty_seen
+
+
+def _ssh_from_ancestors(chain):
+    """SSH_CONNECTION from the nearest parent process that has it (Linux only,
+    via /proc). For when Claude Code doesn't pass it on to its hooks."""
+    for pid, _tty, _args in chain:
+        try:
+            with open("/proc/%d/environ" % pid, "rb") as f:
+                env = f.read().split(b"\0")
+        except OSError:
+            continue
+        for item in env:
+            if item.startswith(b"SSH_CONNECTION="):
+                return item.split(b"=", 1)[1].decode(errors="replace") or None
+    return None
+
+
+def _debug(msg, chain, ssh_from):
+    """With ~/.claude-keypad/debug present, note what the hook could find
+    (program names only, not full command lines) in hook-debug.log."""
+    home = os.path.expanduser("~/.claude-keypad")
+    if not os.path.exists(os.path.join(home, "debug")):
+        return
+    names = ["%d:%s:%s" % (pid, tty, os.path.basename(args.split(" ", 1)[0]))
+             for pid, tty, args in chain]
+    line = {"t": time.strftime("%H:%M:%S"), "event": msg["event"],
+            "session": (msg["session"] or "")[:8], "ssh": msg.get("ssh"),
+            "ssh_from": ssh_from, "pid": msg.get("pid"), "tty": msg.get("tty"),
+            "chain": names}
+    with open(os.path.join(home, "hook-debug.log"), "a") as f:
+        f.write(json.dumps(line) + "\n")
 
 
 def _send(msg, port):
@@ -85,7 +126,17 @@ def main():
         devnull = os.open(os.devnull, os.O_RDWR)
         for fd in (0, 1, 2):                # let go of Claude's pipes
             os.dup2(devnull, fd)
-        msg["pid"], msg["tty"] = _claude_process(claude_pid)
+        chain = _ancestors(claude_pid)
+        msg["pid"], msg["tty"] = _claude_process(chain)
+        ssh_from = "hook env" if msg["ssh"] else None
+        if not msg["ssh"]:
+            msg["ssh"] = _ssh_from_ancestors(chain)
+            if msg["ssh"]:
+                ssh_from = "parent process"
+        try:
+            _debug(msg, chain, ssh_from)
+        except Exception:
+            pass
     _send(msg, cfg.PORT)
 
 
